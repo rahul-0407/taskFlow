@@ -8,7 +8,7 @@ import type {
 } from "@taskflow/shared";
 import { AppError } from "../../middleware/errorHandler";
 
-function toTaskDto(task: {
+export interface TaskRecord {
   id: string;
   userId: string;
   title: string;
@@ -17,7 +17,9 @@ function toTaskDto(task: {
   createdAt: Date;
   updatedAt: Date;
   completedAt: Date | null;
-}): TaskDto {
+}
+
+export function toTaskDto(task: TaskRecord, totalSeconds = 0): TaskDto {
   return {
     id: task.id,
     userId: task.userId,
@@ -27,7 +29,60 @@ function toTaskDto(task: {
     createdAt: task.createdAt.toISOString(),
     updatedAt: task.updatedAt.toISOString(),
     completedAt: task.completedAt ? task.completedAt.toISOString() : null,
+    totalSeconds,
   };
+}
+
+export async function getTaskTrackedSecondsMap(
+  userId: string,
+  taskIds: string[]
+): Promise<Map<string, number>> {
+  const totals = new Map<string, number>();
+  if (taskIds.length === 0) {
+    return totals;
+  }
+
+  const [completedAggs, activeTimer] = await Promise.all([
+    prisma.timeLog.groupBy({
+      by: ["taskId"],
+      where: {
+        userId,
+        taskId: { in: taskIds },
+        endTime: { not: null },
+      },
+      _sum: {
+        duration: true,
+      },
+    }),
+    prisma.timeLog.findFirst({
+      where: {
+        userId,
+        taskId: { in: taskIds },
+        endTime: null,
+      },
+      select: {
+        taskId: true,
+        startTime: true,
+      },
+    }),
+  ]);
+
+  for (const row of completedAggs) {
+    totals.set(row.taskId, row._sum.duration ?? 0);
+  }
+
+  if (activeTimer) {
+    const elapsed = Math.max(
+      0,
+      Math.floor((Date.now() - activeTimer.startTime.getTime()) / 1000)
+    );
+    totals.set(
+      activeTimer.taskId,
+      (totals.get(activeTimer.taskId) ?? 0) + elapsed
+    );
+  }
+
+  return totals;
 }
 
 export async function createTask(
@@ -45,7 +100,7 @@ export async function createTask(
     },
   });
 
-  return toTaskDto(created);
+  return toTaskDto(created, 0);
 }
 
 export async function listTasks(
@@ -77,8 +132,13 @@ export async function listTasks(
     prisma.task.count({ where }),
   ]);
 
+  const totalsMap = await getTaskTrackedSecondsMap(
+    userId,
+    tasks.map((t) => t.id)
+  );
+
   return {
-    data: tasks.map(toTaskDto),
+    data: tasks.map((task) => toTaskDto(task, totalsMap.get(task.id) ?? 0)),
     meta: {
       total,
       page: query.page,
@@ -100,7 +160,8 @@ export async function getTaskById(
     throw new AppError("Task not found", 404, "NOT_FOUND");
   }
 
-  return toTaskDto(task);
+  const totalsMap = await getTaskTrackedSecondsMap(userId, [task.id]);
+  return toTaskDto(task, totalsMap.get(task.id) ?? 0);
 }
 
 export async function updateTask(
@@ -140,7 +201,8 @@ export async function updateTask(
     },
   });
 
-  return toTaskDto(updated);
+  const totalsMap = await getTaskTrackedSecondsMap(userId, [updated.id]);
+  return toTaskDto(updated, totalsMap.get(updated.id) ?? 0);
 }
 
 export async function deleteTask(

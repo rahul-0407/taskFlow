@@ -9,7 +9,10 @@ import { errorHandler } from "./middleware/errorHandler";
 import { notFoundHandler } from "./middleware/notFound";
 import { originCheck } from "./middleware/originCheck";
 import { authRouter } from "./modules/auth/auth.routes";
+import { summaryRouter } from "./modules/summary/summary.routes";
 import { tasksRouter } from "./modules/tasks/tasks.routes";
+import { timeLogsRouter } from "./modules/time-logs/time-logs.routes";
+import { timerRouter } from "./modules/timer/timer.routes";
 import { asyncHandler } from "./utils/asyncHandler";
 
 const app: Express = express();
@@ -51,6 +54,9 @@ app.get(
 
 app.use("/api/auth", authRouter);
 app.use("/api/tasks", tasksRouter);
+app.use("/api", timerRouter);
+app.use("/api", timeLogsRouter);
+app.use("/api/summary", summaryRouter);
 
 app.use(notFoundHandler);
 app.use(errorHandler);

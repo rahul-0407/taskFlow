@@ -30,15 +30,65 @@ export interface TaskDto {
   createdAt: string;
   updatedAt: string;
   completedAt: string | null;
+  totalSeconds: number;
+}
+
+export interface ActiveTimerDto {
+  id: string;
+  taskId: string;
+  taskTitle: string;
+  taskStatus: TaskStatusType;
+  startTime: string;
+  isActive: true;
+}
+
+export interface TimeLogDto {
+  id: string;
+  userId: string;
+  taskId: string;
+  taskTitle?: string;
+  startTime: string;
+  endTime: string | null;
+  duration: number | null;
+  createdAt: string;
+}
+
+export interface DailySummaryTaskBreakdownItem {
+  taskId: string;
+  title: string;
+  status: TaskStatusType;
+  trackedSeconds: number;
+  completedAt: string | null;
+}
+
+export interface DailySummaryDto {
+  date: string;
+  timezone: string;
+  totalTrackedSeconds: number;
+  tasksWorkedOnCount: number;
+  completedTodayCount: number;
+  counts: {
+    pending: number;
+    inProgress: number;
+    completed: number;
+  };
+  tasksWorkedOn: DailySummaryTaskBreakdownItem[];
+  tasksByStatus: {
+    pending: TaskDto[];
+    inProgress: TaskDto[];
+    completed: TaskDto[];
+  };
 }
 
 export type {
   AuthUser,
   CreateTaskInput,
+  DailySummaryQueryInput,
   HealthResponse,
   LoginInput,
   SignupInput,
   TaskQueryInput,
   TaskStatusType,
+  TimeLogQueryInput,
   UpdateTaskInput,
 } from "../schemas";

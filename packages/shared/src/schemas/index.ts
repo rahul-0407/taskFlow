@@ -10,3 +10,4 @@ export type HealthResponse = z.infer<typeof healthResponseSchema>;
 
 export * from "./auth.schema";
 export * from "./task.schema";
+export * from "./timer.schema";

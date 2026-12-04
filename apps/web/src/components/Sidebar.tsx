@@ -1,12 +1,56 @@
-import { BG_GREEN_ORGANIC } from "../data/mockData";
+import { useEffect, useState } from "react";
+import { NavLink, useLocation, useNavigate } from "react-router-dom";
+import { useAuth } from "../features/auth/AuthContext";
+import { useActiveTimer } from "../features/timer/ActiveTimerContext";
+import { formatElapsedHHMMSS } from "../lib/formatDuration";
+import { SidebarTimerWidget } from "./SidebarTimerWidget";
+
+interface NavItem {
+  to: string;
+  label: string;
+  icon: string;
+}
+
+const NAV_ITEMS: NavItem[] = [
+  { to: "/", label: "Dashboard", icon: "grid_view" },
+  { to: "/tasks", label: "Tasks", icon: "task" },
+  { to: "/calendar", label: "Calendar", icon: "calendar_month" },
+  { to: "/time-logs", label: "Time Logs", icon: "history" },
+  { to: "/analytics", label: "Analytics", icon: "bar_chart" },
+  { to: "/settings", label: "Settings", icon: "settings" },
+];
 
 export function Sidebar() {
-  return (
-    <aside className="min-h-screen lg:min-h-0 bg-charcoal-sidebar text-on-charcoal-sidebar rounded-2xl p-gutter-lg flex flex-col justify-between gap-gutter-xl">
+  const { logout } = useAuth();
+  const { activeTimer, elapsedSeconds } = useActiveTimer();
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const [isMobileOpen, setIsMobileOpen] = useState(false);
+
+  useEffect(() => {
+    setIsMobileOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!isMobileOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setIsMobileOpen(false);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isMobileOpen]);
+
+  const handleLogout = async () => {
+    await logout();
+    navigate("/login", { replace: true });
+  };
+
+  const sidebarContent = (
+    <>
       <div className="flex flex-col gap-gutter-xl">
         {/* Brand Header */}
         <div className="flex items-center justify-between px-gutter-xs pt-gutter-xs">
-          <div className="flex items-center gap-gutter-sm">
+          <NavLink to="/" className="flex items-center gap-gutter-sm">
             <span className="w-8 h-8 rounded-full bg-lime-accent text-on-lime-accent flex items-center justify-center">
               <span
                 className="material-symbols-outlined text-title-md"
@@ -15,198 +59,151 @@ export function Sidebar() {
                 layers
               </span>
             </span>
-            <span
-              data-design-text-token="headline-md"
-              className="font-headline text-headline-md text-on-charcoal-sidebar"
-            >
-              TaskHub
+            <span className="font-headline text-headline-md text-on-charcoal-sidebar">
+              TaskFlow
             </span>
-          </div>
+          </NavLink>
           <button
             type="button"
-            aria-label="Toggle sidebar"
-            className="w-7 h-7 rounded-full border border-on-charcoal-sidebar/20 flex items-center justify-center text-on-charcoal-sidebar/70 hover:text-on-charcoal-sidebar"
+            aria-label="Close navigation menu"
+            onClick={() => setIsMobileOpen(false)}
+            className="lg:hidden w-8 h-8 rounded-full border border-on-charcoal-sidebar/20 flex items-center justify-center text-on-charcoal-sidebar/70 hover:text-on-charcoal-sidebar"
           >
-            <span className="material-symbols-outlined text-body-md">
-              dock_to_right
+            <span className="material-symbols-outlined text-title-md">
+              close
             </span>
           </button>
         </div>
 
         {/* Primary Navigation */}
         <nav aria-label="Main navigation" className="flex flex-col gap-gutter-xs">
-          <a
-            href="#dashboard"
-            className="flex items-center justify-between px-gutter-md py-gutter-sm rounded-full bg-charcoal-elevated text-on-charcoal-elevated"
-          >
-            <span className="flex items-center gap-gutter-md">
-              <span
-                className="material-symbols-outlined text-title-md text-lime-accent"
-                style={{ fontVariationSettings: "'FILL' 1" }}
-              >
-                grid_view
-              </span>
-              <span
-                data-design-text-token="label-lg"
-                className="font-label text-label-lg"
-              >
-                Dashboard
-              </span>
-            </span>
-            <span className="material-symbols-outlined text-body-md text-on-charcoal-elevated/70">
-              arrow_forward
-            </span>
-          </a>
-          <a
-            href="#task"
-            className="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded-full text-on-charcoal-sidebar/70 hover:text-on-charcoal-sidebar"
-          >
-            <span className="material-symbols-outlined text-title-md">task</span>
-            <span
-              data-design-text-token="body-md"
-              className="font-body text-body-md"
+          {NAV_ITEMS.map((item) => (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              end={item.to === "/"}
+              className={({ isActive }) =>
+                isActive
+                  ? "flex items-center justify-between px-gutter-md py-gutter-sm rounded-full bg-charcoal-elevated text-on-charcoal-elevated"
+                  : "flex items-center justify-between px-gutter-md py-gutter-sm rounded-full text-on-charcoal-sidebar/70 hover:text-on-charcoal-sidebar"
+              }
             >
-              Task
-            </span>
-          </a>
-          <a
-            href="#calender"
-            className="flex items-center justify-between px-gutter-md py-gutter-sm rounded-full text-on-charcoal-sidebar/70 hover:text-on-charcoal-sidebar"
-          >
-            <span className="flex items-center gap-gutter-md">
-              <span className="material-symbols-outlined text-title-md">
-                calendar_month
-              </span>
-              <span
-                data-design-text-token="body-md"
-                className="font-body text-body-md"
-              >
-                Calender
-              </span>
-            </span>
-            <span
-              data-design-text-token="label-sm"
-              className="px-gutter-sm py-gutter-xs rounded-full bg-lavender-accent text-on-lavender-accent font-label text-label-sm"
-            >
-              6 New
-            </span>
-          </a>
-          <a
-            href="#analytics"
-            className="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded-full text-on-charcoal-sidebar/70 hover:text-on-charcoal-sidebar"
-          >
-            <span className="material-symbols-outlined text-title-md">
-              bar_chart
-            </span>
-            <span
-              data-design-text-token="body-md"
-              className="font-body text-body-md"
-            >
-              Analytics
-            </span>
-          </a>
-          <a
-            href="#team"
-            className="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded-full text-on-charcoal-sidebar/70 hover:text-on-charcoal-sidebar"
-          >
-            <span className="material-symbols-outlined text-title-md">
-              group
-            </span>
-            <span
-              data-design-text-token="body-md"
-              className="font-body text-body-md"
-            >
-              Team
-            </span>
-          </a>
+              {({ isActive }) => (
+                <>
+                  <span className="flex items-center gap-gutter-md">
+                    <span
+                      className={`material-symbols-outlined text-title-md ${
+                        isActive ? "text-lime-accent" : ""
+                      }`}
+                      style={
+                        isActive ? { fontVariationSettings: "'FILL' 1" } : undefined
+                      }
+                    >
+                      {item.icon}
+                    </span>
+                    <span
+                      className={
+                        isActive
+                          ? "font-label text-label-lg"
+                          : "font-body text-body-md"
+                      }
+                    >
+                      {item.label}
+                    </span>
+                  </span>
+                  {isActive ? (
+                    <span className="material-symbols-outlined text-body-md text-on-charcoal-elevated/70">
+                      arrow_forward
+                    </span>
+                  ) : null}
+                </>
+              )}
+            </NavLink>
+          ))}
         </nav>
       </div>
 
-      {/* Go Premium Promo Card */}
-      <div className="relative rounded-xl overflow-hidden bg-forest-card text-on-forest-card p-gutter-lg text-center flex flex-col items-center gap-gutter-md">
-        <img
-          src={BG_GREEN_ORGANIC}
-          alt=""
-          className="absolute inset-0 w-full h-full object-cover opacity-80"
-        />
-        <div className="absolute inset-0 bg-charcoal-sidebar/60" />
-        <div className="relative z-10 flex flex-col items-center gap-gutter-sm">
-          <div className="w-12 h-12 rounded-full bg-light-surface/20 backdrop-blur-md flex items-center justify-center mb-gutter-xs">
+      <div className="flex flex-col gap-gutter-md">
+        <SidebarTimerWidget />
+
+        <div className="flex flex-col gap-gutter-xs pt-gutter-sm border-t border-on-charcoal-sidebar/10">
+          <button
+            type="button"
+            onClick={() => void handleLogout()}
+            className="flex items-center gap-gutter-md px-gutter-md py-gutter-xs text-on-charcoal-sidebar/70 hover:text-on-charcoal-sidebar text-left"
+          >
+            <span className="material-symbols-outlined text-title-md">
+              logout
+            </span>
+            <span className="font-body text-body-md">Log out</span>
+          </button>
+        </div>
+      </div>
+    </>
+  );
+
+  return (
+    <>
+      {/* Mobile / Tablet Compact Header */}
+      <div className="lg:hidden bg-charcoal-sidebar text-on-charcoal-sidebar rounded-2xl px-gutter-lg py-gutter-sm flex items-center justify-between gap-gutter-md">
+        <NavLink to="/" className="flex items-center gap-gutter-sm">
+          <span className="w-8 h-8 rounded-full bg-lime-accent text-on-lime-accent flex items-center justify-center">
             <span
-              className="material-symbols-outlined text-headline-lg text-light-surface"
+              className="material-symbols-outlined text-title-md"
               style={{ fontVariationSettings: "'FILL' 1" }}
             >
-              workspace_premium
+              layers
             </span>
-          </div>
-          <h2
-            data-design-text-token="headline-md"
-            className="font-headline text-headline-md text-light-surface"
-          >
-            Go Premium
-          </h2>
-          <p
-            data-design-text-token="body-sm"
-            className="font-body text-body-sm text-light-surface/80 text-pretty"
-          >
-            Unlock the full potential of Taskhub by trying the paid version
-            today!
-          </p>
+          </span>
+          <span className="font-headline text-headline-md text-on-charcoal-sidebar">
+            TaskFlow
+          </span>
+        </NavLink>
+
+        <div className="flex items-center gap-gutter-sm">
+          {activeTimer ? (
+            <NavLink
+              to={`/tasks/${activeTimer.taskId}`}
+              className="inline-flex items-center gap-1.5 px-gutter-md py-1 rounded-full bg-charcoal-elevated text-lime-accent font-label text-label-sm tabular-nums"
+            >
+              <span className="w-2 h-2 rounded-full bg-lime-accent animate-pulse" />
+              <span>{formatElapsedHHMMSS(elapsedSeconds)}</span>
+            </NavLink>
+          ) : null}
           <button
-            data-component-id="button-primary-lime"
-            data-component-type="button"
-            data-component-variant="primary"
             type="button"
-            className="mt-gutter-xs w-full inline-flex items-center justify-center px-gutter-xl py-gutter-sm rounded-full bg-lime-accent text-on-lime-accent font-label text-label-lg transition-colors duration-state-change ease-state-change hover:opacity-90"
+            aria-label="Open navigation menu"
+            aria-expanded={isMobileOpen}
+            onClick={() => setIsMobileOpen(true)}
+            className="w-9 h-9 rounded-full border border-on-charcoal-sidebar/20 flex items-center justify-center text-on-charcoal-sidebar"
           >
-            <span data-design-text-token="label-lg">Get Started</span>
+            <span className="material-symbols-outlined text-title-md">menu</span>
           </button>
         </div>
       </div>
 
-      {/* Footer Navigation */}
-      <div className="flex flex-col gap-gutter-xs pt-gutter-sm border-t border-on-charcoal-sidebar/10">
-        <a
-          href="#information"
-          className="flex items-center gap-gutter-md px-gutter-md py-gutter-xs text-on-charcoal-sidebar/70 hover:text-on-charcoal-sidebar"
+      {/* Mobile / Tablet Slide-Over Drawer */}
+      {isMobileOpen ? (
+        <div
+          className="fixed inset-0 z-50 lg:hidden flex"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Navigation menu"
         >
-          <span className="material-symbols-outlined text-title-md">info</span>
-          <span
-            data-design-text-token="body-md"
-            className="font-body text-body-md"
-          >
-            Information
-          </span>
-        </a>
-        <a
-          href="#settings"
-          className="flex items-center gap-gutter-md px-gutter-md py-gutter-xs text-on-charcoal-sidebar/70 hover:text-on-charcoal-sidebar"
-        >
-          <span className="material-symbols-outlined text-title-md">
-            settings
-          </span>
-          <span
-            data-design-text-token="body-md"
-            className="font-body text-body-md"
-          >
-            Settings
-          </span>
-        </a>
-        <a
-          href="#logout"
-          className="flex items-center gap-gutter-md px-gutter-md py-gutter-xs text-on-charcoal-sidebar/70 hover:text-on-charcoal-sidebar"
-        >
-          <span className="material-symbols-outlined text-title-md">
-            logout
-          </span>
-          <span
-            data-design-text-token="body-md"
-            className="font-body text-body-md"
-          >
-            Log out
-          </span>
-        </a>
-      </div>
-    </aside>
+          <div
+            className="fixed inset-0 bg-charcoal-sidebar/50"
+            onClick={() => setIsMobileOpen(false)}
+          />
+          <aside className="relative z-10 w-[260px] max-w-[85vw] h-full bg-charcoal-sidebar text-on-charcoal-sidebar p-gutter-lg flex flex-col justify-between gap-gutter-xl overflow-y-auto">
+            {sidebarContent}
+          </aside>
+        </div>
+      ) : null}
+
+      {/* Desktop Persistent Sidebar */}
+      <aside className="hidden lg:flex bg-charcoal-sidebar text-on-charcoal-sidebar rounded-2xl p-gutter-lg flex-col justify-between gap-gutter-xl">
+        {sidebarContent}
+      </aside>
+    </>
   );
 }
