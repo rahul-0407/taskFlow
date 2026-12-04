@@ -7,6 +7,9 @@ import { healthResponseSchema } from "@taskflow/shared";
 import { env } from "./config/env";
 import { errorHandler } from "./middleware/errorHandler";
 import { notFoundHandler } from "./middleware/notFound";
+import { originCheck } from "./middleware/originCheck";
+import { authRouter } from "./modules/auth/auth.routes";
+import { tasksRouter } from "./modules/tasks/tasks.routes";
 import { asyncHandler } from "./utils/asyncHandler";
 
 const app: Express = express();
@@ -22,6 +25,7 @@ app.use(
 );
 app.use(express.json());
 app.use(cookieParser());
+app.use(originCheck);
 
 app.get(
   "/api/health",
@@ -44,6 +48,9 @@ app.get(
     }
   })
 );
+
+app.use("/api/auth", authRouter);
+app.use("/api/tasks", tasksRouter);
 
 app.use(notFoundHandler);
 app.use(errorHandler);
