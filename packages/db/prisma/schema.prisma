@@ -1,0 +1,64 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum TaskStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+}
+
+model User {
+  id           String    @id @default(uuid()) @db.Uuid
+  name         String
+  email        String    @unique
+  passwordHash String
+  createdAt    DateTime  @default(now()) @db.Timestamptz
+  updatedAt    DateTime  @updatedAt @db.Timestamptz
+  tasks        Task[]
+  timeLogs     TimeLog[]
+
+  @@index([createdAt])
+}
+
+model Task {
+  id          String     @id @default(uuid()) @db.Uuid
+  userId      String     @db.Uuid
+  title       String
+  description String?
+  status      TaskStatus @default(PENDING)
+  createdAt   DateTime   @default(now()) @db.Timestamptz
+  updatedAt   DateTime   @updatedAt @db.Timestamptz
+  completedAt DateTime?  @db.Timestamptz
+  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  timeLogs    TimeLog[]
+
+  @@unique([id, userId])
+  @@index([userId])
+  @@index([status])
+  @@index([userId, status])
+  @@index([createdAt])
+}
+
+model TimeLog {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  taskId    String    @db.Uuid
+  startTime DateTime  @db.Timestamptz
+  endTime   DateTime? @db.Timestamptz
+  duration  Int?
+  createdAt DateTime  @default(now()) @db.Timestamptz
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  task      Task      @relation(fields: [taskId, userId], references: [id, userId], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([taskId])
+  @@index([taskId, userId])
+  @@index([startTime])
+  @@index([createdAt])
+}
