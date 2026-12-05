@@ -78,6 +78,7 @@ TaskFlow helps individual users organize personal tasks, generate structured tas
 - **Database & ORM (`packages/db`)**: PostgreSQL on Neon, Prisma 7 (`@prisma/adapter-pg` + `pg`)
 - **Shared Contracts (`packages/shared`)**: Shared Zod schemas and TypeScript DTOs
 - **Testing**: Vitest + Supertest (backend), `bun test` (frontend unit tests)
+- **Coding Assistant**: Antigravity (for project setup and boilerplate code generation)
 
 ---
 
