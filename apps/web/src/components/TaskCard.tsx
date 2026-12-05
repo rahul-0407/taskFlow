@@ -150,7 +150,12 @@ export function TaskCard({
         <StatusSelect
           ariaLabel={`Change status for ${task.title}`}
           value={task.status}
-          disabled={isUpdatingStatus}
+          disabled={isUpdatingStatus || isCompleted}
+          disabledStatuses={
+            Boolean(task.hasTimeLogs) || task.totalSeconds > 0 || isThisTaskActive
+              ? ["PENDING"]
+              : []
+          }
           variant="pill"
           theme={isThisTaskActive ? "dark" : "light"}
           onChange={(nextStatus) => onStatusChange(task.id, nextStatus)}

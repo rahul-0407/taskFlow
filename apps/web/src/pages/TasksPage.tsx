@@ -51,7 +51,7 @@ const SORT_OPTIONS: Array<FilterSelectOption<SortOption>> = [
 ];
 
 export function TasksPage() {
-  const { timerRevision } = useActiveTimer();
+  const { activeTimer, refreshActiveTimer, timerRevision } = useActiveTimer();
 
   const [tasks, setTasks] = useState<TaskDto[]>([]);
   const [meta, setMeta] = useState<PaginationMeta | null>(null);
@@ -183,6 +183,9 @@ export function TasksPage() {
     setError(null);
     try {
       await taskApi.update(taskId, { status: nextStatus });
+      if (nextStatus === "COMPLETED" && activeTimer?.taskId === taskId) {
+        await refreshActiveTimer();
+      }
       setToast("Task status updated.");
       await fetchTasks({ silent: true });
     } catch (err) {

@@ -19,7 +19,11 @@ export interface TaskRecord {
   completedAt: Date | null;
 }
 
-export function toTaskDto(task: TaskRecord, totalSeconds = 0): TaskDto {
+export function toTaskDto(
+  task: TaskRecord,
+  totalSeconds = 0,
+  hasTimeLogs = totalSeconds > 0
+): TaskDto {
   return {
     id: task.id,
     userId: task.userId,
@@ -30,7 +34,27 @@ export function toTaskDto(task: TaskRecord, totalSeconds = 0): TaskDto {
     updatedAt: task.updatedAt.toISOString(),
     completedAt: task.completedAt ? task.completedAt.toISOString() : null,
     totalSeconds,
+    hasTimeLogs,
   };
+}
+
+export async function getTaskHasTimeLogsSet(
+  userId: string,
+  taskIds: string[]
+): Promise<Set<string>> {
+  if (taskIds.length === 0) {
+    return new Set();
+  }
+
+  const rows = await prisma.timeLog.groupBy({
+    by: ["taskId"],
+    where: {
+      userId,
+      taskId: { in: taskIds },
+    },
+  });
+
+  return new Set(rows.map((row) => row.taskId));
 }
 
 export async function getTaskTrackedSecondsMap(
@@ -131,13 +155,16 @@ export async function listTasks(
     prisma.task.count({ where }),
   ]);
 
-  const totalsMap = await getTaskTrackedSecondsMap(
-    userId,
-    tasks.map((t) => t.id)
-  );
+  const taskIds = tasks.map((t) => t.id);
+  const [totalsMap, hasLogsSet] = await Promise.all([
+    getTaskTrackedSecondsMap(userId, taskIds),
+    getTaskHasTimeLogsSet(userId, taskIds),
+  ]);
 
   return {
-    data: tasks.map((task) => toTaskDto(task, totalsMap.get(task.id) ?? 0)),
+    data: tasks.map((task) =>
+      toTaskDto(task, totalsMap.get(task.id) ?? 0, hasLogsSet.has(task.id))
+    ),
     meta: {
       total,
       page: query.page,
@@ -159,8 +186,11 @@ export async function getTaskById(
     throw new AppError("Task not found", 404, "NOT_FOUND");
   }
 
-  const totalsMap = await getTaskTrackedSecondsMap(userId, [task.id]);
-  return toTaskDto(task, totalsMap.get(task.id) ?? 0);
+  const [totalsMap, hasLogsSet] = await Promise.all([
+    getTaskTrackedSecondsMap(userId, [task.id]),
+    getTaskHasTimeLogsSet(userId, [task.id]),
+  ]);
+  return toTaskDto(task, totalsMap.get(task.id) ?? 0, hasLogsSet.has(task.id));
 }
 
 export async function updateTask(
@@ -176,32 +206,74 @@ export async function updateTask(
     throw new AppError("Task not found", 404, "NOT_FOUND");
   }
 
-  let completedAt = existing.completedAt;
-  if (input.status !== undefined) {
-    if (input.status === "COMPLETED" && existing.status !== "COMPLETED") {
-      completedAt = new Date();
-    } else if (
-      input.status !== "COMPLETED" &&
-      existing.status === "COMPLETED"
-    ) {
-      completedAt = null;
+  if (input.status !== undefined && input.status !== existing.status) {
+    if (existing.status === "COMPLETED") {
+      throw new AppError(
+        "Completed tasks cannot be moved back to Pending or In Progress.",
+        400,
+        "TASK_COMPLETED"
+      );
+    }
+
+    if (input.status === "PENDING") {
+      const existingLog = await prisma.timeLog.findFirst({
+        where: { userId, taskId },
+        select: { id: true },
+      });
+
+      if (existingLog) {
+        throw new AppError(
+          "Tasks with tracked time cannot be moved back to Pending.",
+          400,
+          "INVALID_STATUS_TRANSITION"
+        );
+      }
     }
   }
 
-  const updated = await prisma.task.update({
-    where: { id: taskId },
-    data: {
-      ...(input.title !== undefined ? { title: input.title } : {}),
-      ...(input.description !== undefined
-        ? { description: input.description }
-        : {}),
-      ...(input.status !== undefined ? { status: input.status } : {}),
-      completedAt,
-    },
+  let completedAt = existing.completedAt;
+  if (input.status === "COMPLETED" && existing.status !== "COMPLETED") {
+    completedAt = new Date();
+  }
+
+  const shouldStopActiveTimer =
+    input.status === "COMPLETED" && existing.status !== "COMPLETED";
+
+  const updated = await prisma.$transaction(async (tx) => {
+    if (shouldStopActiveTimer) {
+      await tx.$executeRaw`
+        UPDATE "TimeLog"
+        SET
+          "endTime" = NOW(),
+          "duration" = GREATEST(0, FLOOR(EXTRACT(EPOCH FROM (NOW() - "startTime"))))::int
+        WHERE "userId" = ${userId}::uuid
+          AND "taskId" = ${taskId}::uuid
+          AND "endTime" IS NULL
+      `;
+    }
+
+    return tx.task.update({
+      where: { id: taskId },
+      data: {
+        ...(input.title !== undefined ? { title: input.title } : {}),
+        ...(input.description !== undefined
+          ? { description: input.description }
+          : {}),
+        ...(input.status !== undefined ? { status: input.status } : {}),
+        completedAt,
+      },
+    });
   });
 
-  const totalsMap = await getTaskTrackedSecondsMap(userId, [updated.id]);
-  return toTaskDto(updated, totalsMap.get(updated.id) ?? 0);
+  const [totalsMap, hasLogsSet] = await Promise.all([
+    getTaskTrackedSecondsMap(userId, [updated.id]),
+    getTaskHasTimeLogsSet(userId, [updated.id]),
+  ]);
+  return toTaskDto(
+    updated,
+    totalsMap.get(updated.id) ?? 0,
+    hasLogsSet.has(updated.id)
+  );
 }
 
 export async function deleteTask(

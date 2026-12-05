@@ -31,6 +31,7 @@ export interface TaskDto {
   updatedAt: string;
   completedAt: string | null;
   totalSeconds: number;
+  hasTimeLogs?: boolean;
 }
 
 export interface ActiveTimerDto {

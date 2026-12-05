@@ -33,6 +33,7 @@ interface StatusSelectProps {
   value: TaskStatusType;
   onChange: (nextStatus: TaskStatusType) => void;
   disabled?: boolean;
+  disabledStatuses?: TaskStatusType[];
   variant?: "pill" | "field";
   theme?: "light" | "dark";
   ariaLabel?: string;
@@ -43,6 +44,7 @@ export function StatusSelect({
   value,
   onChange,
   disabled = false,
+  disabledStatuses = [],
   variant = "pill",
   theme = "light",
   ariaLabel = "Task status",
@@ -87,7 +89,13 @@ export function StatusSelect({
     return () => document.removeEventListener("mousedown", handleMouseDown);
   }, [isOpen]);
 
+  const isOptionDisabled = (status: TaskStatusType) =>
+    disabledStatuses.includes(status);
+
   const selectOption = (nextStatus: TaskStatusType) => {
+    if (isOptionDisabled(nextStatus)) {
+      return;
+    }
     setIsOpen(false);
     if (nextStatus !== value) {
       onChange(nextStatus);
@@ -219,23 +227,31 @@ export function StatusSelect({
         >
           {TASK_STATUS_OPTIONS.map((option, index) => {
             const isSelected = option.value === value;
-            const isHighlighted = index === highlightedIndex;
+            const isOptionBlocked = isOptionDisabled(option.value);
+            const isHighlighted = index === highlightedIndex && !isOptionBlocked;
             return (
               <li
                 key={option.value}
                 role="option"
                 aria-selected={isSelected}
-                onMouseEnter={() => setHighlightedIndex(index)}
+                aria-disabled={isOptionBlocked}
+                onMouseEnter={() => {
+                  if (!isOptionBlocked) setHighlightedIndex(index);
+                }}
                 onMouseDown={(e) => {
                   e.preventDefault();
-                  selectOption(option.value);
+                  if (!isOptionBlocked) {
+                    selectOption(option.value);
+                  }
                 }}
-                className={`flex items-center justify-between gap-gutter-sm px-gutter-md py-gutter-sm rounded-lg cursor-pointer font-label text-label-sm transition-colors duration-state-change ${
-                  isSelected
-                    ? option.badgeClasses
-                    : isHighlighted
-                      ? "bg-light-surface-muted text-light-on-surface"
-                      : "text-light-on-surface hover:bg-light-surface-muted"
+                className={`flex items-center justify-between gap-gutter-sm px-gutter-md py-gutter-sm rounded-lg font-label text-label-sm transition-colors duration-state-change ${
+                  isOptionBlocked
+                    ? "opacity-40 cursor-not-allowed text-light-on-surface-muted"
+                    : isSelected
+                      ? `${option.badgeClasses} cursor-pointer`
+                      : isHighlighted
+                        ? "bg-light-surface-muted text-light-on-surface cursor-pointer"
+                        : "text-light-on-surface hover:bg-light-surface-muted cursor-pointer"
                 }`}
               >
                 <span className="inline-flex items-center gap-gutter-sm">

@@ -6,6 +6,7 @@ import {
   type TaskStatusType,
 } from "@taskflow/shared";
 import { ApiClientError, taskApi } from "../lib/api";
+import { useActiveTimer } from "../features/timer/ActiveTimerContext";
 import {
   applyLocalFallbackParser,
   requestAiTaskSuggestion,
@@ -36,6 +37,7 @@ export function TaskFormModal({
   onSaved,
 }: TaskFormModalProps) {
   const [naturalInput, setNaturalInput] = useState("");
+  const { activeTimer, refreshActiveTimer } = useActiveTimer();
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [status, setStatus] = useState<TaskStatusType>("PENDING");
@@ -187,6 +189,12 @@ export function TaskFormModal({
     setIsSubmitting(true);
     try {
       const res = await taskApi.update(initialTask.id, parsed.data);
+      if (
+        res.data.status === "COMPLETED" &&
+        activeTimer?.taskId === res.data.id
+      ) {
+        await refreshActiveTimer();
+      }
       onSaved(res.data);
       onClose();
     } catch (err) {
@@ -393,7 +401,15 @@ export function TaskFormModal({
                 ariaLabel="Status"
                 value={status}
                 onChange={setStatus}
-                disabled={isSubmitting}
+                disabled={isSubmitting || initialTask?.status === "COMPLETED"}
+                disabledStatuses={
+                  initialTask &&
+                  (Boolean(initialTask.hasTimeLogs) ||
+                    initialTask.totalSeconds > 0 ||
+                    activeTimer?.taskId === initialTask.id)
+                    ? ["PENDING"]
+                    : []
+                }
                 variant="field"
               />
             </div>

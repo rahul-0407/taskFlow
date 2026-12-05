@@ -98,7 +98,7 @@ describe("Tasks API", () => {
     expect(otherRes.body.code).toBe("NOT_FOUND");
   });
 
-  it("PATCH /api/tasks/:id updates fields, sets completedAt on COMPLETED, and clears it when reopened", async () => {
+  it("PATCH /api/tasks/:id updates fields, sets completedAt on COMPLETED, and blocks reopening", async () => {
     const completeRes = await user1Agent
       .patch(`/api/tasks/${createdTaskId}`)
       .send({
@@ -128,14 +128,51 @@ describe("Tasks API", () => {
         status: "IN_PROGRESS",
       });
 
-    expect(reopenRes.status).toBe(200);
-    expect(reopenRes.body.data.status).toBe("IN_PROGRESS");
-    expect(reopenRes.body.data.completedAt).toBeNull();
+    expect(reopenRes.status).toBe(400);
+    expect(reopenRes.body.code).toBe("TASK_COMPLETED");
+
+    const revertPendingRes = await user1Agent
+      .patch(`/api/tasks/${createdTaskId}`)
+      .send({
+        status: "PENDING",
+      });
+
+    expect(revertPendingRes.status).toBe(400);
+    expect(revertPendingRes.body.code).toBe("TASK_COMPLETED");
 
     const otherUpdateRes = await user2Agent
       .patch(`/api/tasks/${createdTaskId}`)
       .send({ title: "Hijacked" });
     expect(otherUpdateRes.status).toBe(404);
+  });
+
+  it("PATCH /api/tasks/:id blocks reverting to PENDING after a timer starts and stops active timer on COMPLETED", async () => {
+    const createRes = await user1Agent.post("/api/tasks").send({
+      title: "Timer transition task",
+    });
+    expect(createRes.status).toBe(201);
+    const taskId = createRes.body.data.id as string;
+
+    const startRes = await user1Agent.post(`/api/tasks/${taskId}/timer/start`);
+    expect(startRes.status).toBe(201);
+    expect(startRes.body.data.taskStatus).toBe("IN_PROGRESS");
+
+    const revertRes = await user1Agent
+      .patch(`/api/tasks/${taskId}`)
+      .send({ status: "PENDING" });
+    expect(revertRes.status).toBe(400);
+    expect(revertRes.body.code).toBe("INVALID_STATUS_TRANSITION");
+
+    const completeRes = await user1Agent
+      .patch(`/api/tasks/${taskId}`)
+      .send({ status: "COMPLETED" });
+    expect(completeRes.status).toBe(200);
+    expect(completeRes.body.data.status).toBe("COMPLETED");
+    expect(completeRes.body.data.hasTimeLogs).toBe(true);
+
+    const activeRes = await user1Agent.get("/api/timer/active");
+    expect(activeRes.status).toBe(200);
+    expect(activeRes.body.data).toBeNull();
   });
 
   it("DELETE /api/tasks/:id returns 409 when task has an active timer, and succeeds once timer ends", async () => {

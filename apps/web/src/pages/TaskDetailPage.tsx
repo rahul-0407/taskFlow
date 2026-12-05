@@ -32,6 +32,7 @@ export function TaskDetailPage() {
     error: timerError,
     timerRevision,
     clearError,
+    refreshActiveTimer,
     startTimer,
     stopTimer,
   } = useActiveTimer();
@@ -128,6 +129,10 @@ export function TaskDetailPage() {
     try {
       const res = await taskApi.update(task.id, { status: nextStatus });
       setTask(res.data);
+      if (nextStatus === "COMPLETED" && activeTimer?.taskId === task.id) {
+        await refreshActiveTimer();
+        await loadLogs({ silent: true });
+      }
     } catch (err) {
       setError(
         err instanceof ApiClientError
@@ -261,7 +266,14 @@ export function TaskDetailPage() {
               <StatusSelect
                 ariaLabel="Task status"
                 value={task.status}
-                disabled={isUpdatingStatus}
+                disabled={isUpdatingStatus || task.status === "COMPLETED"}
+                disabledStatuses={
+                  Boolean(task.hasTimeLogs) ||
+                  task.totalSeconds > 0 ||
+                  isThisTaskActive
+                    ? ["PENDING"]
+                    : []
+                }
                 variant="pill"
                 onChange={(nextStatus) => void handleStatusChange(nextStatus)}
               />
