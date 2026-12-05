@@ -1,11 +1,10 @@
 services:
   - type: web
     name: taskflow-backend
-    runtime: bun
+    runtime: node
     plan: free
     rootDir: .
-    buildCommand: bun install && bun run db:generate && bun run --filter @taskflow/backend build
-    preDeployCommand: bun run db:deploy
+    buildCommand: bun install && bun run db:generate && bun run db:deploy && bun run --filter @taskflow/backend build
     startCommand: bun run --filter @taskflow/backend start
     healthCheckPath: /api/health
     envVars:
