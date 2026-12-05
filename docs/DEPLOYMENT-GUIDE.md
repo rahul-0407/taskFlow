@@ -108,14 +108,14 @@ TaskFlow authenticates users via an `HttpOnly` JWT cookie (`taskflow_token`) sen
 - `httpOnly: true`, `secure: NODE_ENV === "production" || sameSite === "none"`
 
 ### Important: Default `*.vercel.app` + `*.onrender.com` vs Custom Subdomains
-- **Default domains (`https://xxx.vercel.app` + `https://yyy.onrender.com`) are cross-site.**
+- **Default domains (`https://task-flow-fawn-zeta.vercel.app` + `https://taskflow-backend-0w7z.onrender.com`) are cross-site.**
   - With `COOKIE_SAME_SITE="lax"`, browsers **will not send** the auth cookie on cross-site API calls, so login/signup will appear to succeed and `/api/auth/me` will return `401`.
   - If using default domains, you **must** set `COOKIE_SAME_SITE="none"` (with `NODE_ENV="production"` so `secure: true` is enabled) and leave `COOKIE_DOMAIN` blank.
   - Note: Browsers with strict third-party cookie blocking (e.g., Safari ITP, Incognito mode) may still block cross-site cookies between `.vercel.app` and `.onrender.com`.
 - **Recommended for reliable production cookies:** Attach custom subdomains under the same registrable domain:
-  - Frontend: `https://app.yourdomain.com` (Vercel)
-  - Backend: `https://api.yourdomain.com` (Render)
-  - Set `CORS_ORIGIN="https://app.yourdomain.com"`, `COOKIE_SAME_SITE="lax"`, and `COOKIE_DOMAIN=".yourdomain.com"`.
+  - Frontend: `https://task-flow-fawn-zeta.vercel.app` (Vercel)
+  - Backend: `https://taskflow-backend-0w7z.onrender.com` (Render)
+  - Set `CORS_ORIGIN="https://task-flow-fawn-zeta.vercel.app"`, `COOKIE_SAME_SITE="none"`, and `COOKIE_DOMAIN=""`.
   - This makes cookies **first-party (same-site)** across all browsers.
 
 ---
@@ -124,7 +124,7 @@ TaskFlow authenticates users via an `HttpOnly` JWT cookie (`taskflow_token`) sen
 
 1. **Health Check:**
    ```bash
-   curl -i https://<your-render-backend-url>/api/health
+   curl -i https://taskflow-backend-0w7z.onrender.com/api/health
    ```
    Expected: `200 OK` with `{"status":"ok","database":"connected",...}`.
 2. **Live Auth & App Flow (in a real browser):**

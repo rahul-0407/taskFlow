@@ -12,15 +12,16 @@ TaskFlow helps individual users organize personal tasks, generate structured tas
 
 ## 2. Live Demo
 
-- **Frontend (Vercel):** *Pending deployment*
-- **Backend API (Render):** *Pending deployment*
-- **Health Check:** *Pending deployment (`GET /api/health`)*
+- **Frontend (Vercel):** *[task-flow-fawn-zeta](https://task-flow-fawn-zeta.vercel.app/)*
+- **Backend API (Render):** *[taskflow-backend-0w7z](https://taskflow-backend-0w7z.onrender.com/)*
+- **Health Check:** *[GET /api/health](https://taskflow-backend-0w7z.onrender.com/api/health)*
 
 ---
 
 ## 3. Test Credentials / Reviewer Registration
 
-No pre-seeded public demo account is hardcoded in the live environment. Reviewers can create a personal account directly on the `/signup` page:
+  email - user1@gmail.com
+  password - 12345678
 
 1. Navigate to `/signup` on the deployed frontend.
 2. Enter a name, email address, and password (minimum 8 characters).
@@ -58,7 +59,12 @@ No pre-seeded public demo account is hardcoded in the live environment. Reviewer
 
 ## 5. Screenshots
 
-*Screenshots pending post-deployment capture. See [docs/screenshots/CHECKLIST.md](docs/screenshots/CHECKLIST.md) for the capture checklist.*
+- ![Screenshot 1](docs/screenshots/Screenshot_20261206_040722.png)
+- ![Screenshot 2](docs/screenshots/Screenshot_20261206_040729.png)
+- ![Screenshot 3](docs/screenshots/Screenshot_20261206_040740.png)
+- ![Screenshot 4](docs/screenshots/Screenshot_20261206_040751.png)
+- ![Screenshot 5](docs/screenshots/Screenshot_20261206_040756.png)
+- ![Screenshot 6](docs/screenshots/Screenshot_20261206_040801.png)
 
 ---
 
