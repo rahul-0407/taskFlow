@@ -5,6 +5,11 @@ import type {
   TaskStatusType,
 } from "@taskflow/shared";
 import { DeleteTaskDialog } from "../components/DeleteTaskDialog";
+import {
+  FilterSelect,
+  type FilterSelectOption,
+} from "../components/FilterSelect";
+import { TASK_STATUS_OPTIONS } from "../components/StatusSelect";
 import { TaskCard } from "../components/TaskCard";
 import { TaskFormModal } from "../components/TaskFormModal";
 import { TopBar } from "../components/TopBar";
@@ -27,6 +32,22 @@ const COLUMNS: Array<{
     dotClass: "bg-lavender-accent",
   },
   { status: "COMPLETED", label: "Completed", dotClass: "bg-lime-accent" },
+];
+
+const STATUS_FILTER_OPTIONS: Array<FilterSelectOption<StatusFilter>> = [
+  { value: "ALL", label: "All Statuses" },
+  ...TASK_STATUS_OPTIONS.map((opt) => ({
+    value: opt.value as StatusFilter,
+    label: opt.label,
+    dotClass: opt.dotClass,
+    selectedClasses: opt.badgeClasses,
+  })),
+];
+
+const SORT_OPTIONS: Array<FilterSelectOption<SortOption>> = [
+  { value: "updatedAt:desc", label: "Recently Updated" },
+  { value: "createdAt:desc", label: "Newest First" },
+  { value: "createdAt:asc", label: "Oldest First" },
 ];
 
 export function TasksPage() {
@@ -215,34 +236,27 @@ export function TasksPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-gutter-sm">
-          <select
-            aria-label="Filter by status"
+          <FilterSelect
+            ariaLabel="Filter by status"
             value={statusFilter}
-            onChange={(e) => {
-              setStatusFilter(e.target.value as StatusFilter);
+            options={STATUS_FILTER_OPTIONS}
+            icon="filter_list"
+            onChange={(nextStatus) => {
+              setStatusFilter(nextStatus);
               setPage(1);
             }}
-            className="rounded-full border border-light-outline bg-light-surface px-gutter-md py-gutter-sm font-label text-label-sm text-light-on-surface focus:border-charcoal-sidebar focus:ring-charcoal-sidebar"
-          >
-            <option value="ALL">All Statuses</option>
-            <option value="PENDING">Pending</option>
-            <option value="IN_PROGRESS">In Progress</option>
-            <option value="COMPLETED">Completed</option>
-          </select>
+          />
 
-          <select
-            aria-label="Sort tasks"
+          <FilterSelect
+            ariaLabel="Sort tasks"
             value={sortOption}
-            onChange={(e) => {
-              setSortOption(e.target.value as SortOption);
+            options={SORT_OPTIONS}
+            icon="swap_vert"
+            onChange={(nextSort) => {
+              setSortOption(nextSort);
               setPage(1);
             }}
-            className="rounded-full border border-light-outline bg-light-surface px-gutter-md py-gutter-sm font-label text-label-sm text-light-on-surface focus:border-charcoal-sidebar focus:ring-charcoal-sidebar"
-          >
-            <option value="updatedAt:desc">Recently Updated</option>
-            <option value="createdAt:desc">Newest First</option>
-            <option value="createdAt:asc">Oldest First</option>
-          </select>
+          />
 
           <button
             type="button"

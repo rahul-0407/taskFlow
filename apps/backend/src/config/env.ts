@@ -31,7 +31,11 @@ const envSchema = z.object({
     .enum(["development", "test", "production"])
     .default("development"),
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
-  CORS_ORIGIN: z.string().min(1).default("http://localhost:3000"),
+  CORS_ORIGIN: z
+    .string()
+    .min(1)
+    .default("http://localhost:3000")
+    .transform((value) => value.replace(/\/+$/, "")),
   JWT_SECRET: z
     .string()
     .min(32, "JWT_SECRET must be at least 32 characters long"),
@@ -42,6 +46,8 @@ const envSchema = z.object({
     .int()
     .positive()
     .default(7 * 24 * 60 * 60 * 1000),
+  COOKIE_SAME_SITE: z.enum(["lax", "strict", "none"]).default("lax"),
+  COOKIE_DOMAIN: z.string().trim().optional().default(""),
   GEMINI_API_KEY: z.string().trim().optional().default(""),
   GEMINI_MODEL: z.string().trim().min(1).default("gemini-2.5-flash"),
   GEMINI_TIMEOUT_MS: z.coerce
@@ -60,6 +66,8 @@ const parsed = envSchema.safeParse({
   JWT_EXPIRES_IN: process.env.JWT_EXPIRES_IN,
   COOKIE_NAME: process.env.COOKIE_NAME,
   COOKIE_MAX_AGE_MS: process.env.COOKIE_MAX_AGE_MS,
+  COOKIE_SAME_SITE: process.env.COOKIE_SAME_SITE,
+  COOKIE_DOMAIN: process.env.COOKIE_DOMAIN,
   GEMINI_API_KEY: process.env.GEMINI_API_KEY,
   GEMINI_MODEL: process.env.GEMINI_MODEL,
   GEMINI_TIMEOUT_MS: process.env.GEMINI_TIMEOUT_MS,

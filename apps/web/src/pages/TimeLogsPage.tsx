@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import type { PaginationMeta, TaskDto, TimeLogDto } from "@taskflow/shared";
+import {
+  FilterSelect,
+  type FilterSelectOption,
+} from "../components/FilterSelect";
 import { TimeLogTable } from "../components/TimeLogTable";
 import { TopBar } from "../components/TopBar";
 import { useActiveTimer } from "../features/timer/ActiveTimerContext";
@@ -110,6 +114,17 @@ export function TimeLogsPage() {
 
   const hasActiveFilters = Boolean(selectedTaskId || fromDate || toDate);
 
+  const taskFilterOptions = useMemo<Array<FilterSelectOption<string>>>(
+    () => [
+      { value: "", label: "All Tasks" },
+      ...tasks.map((task) => ({
+        value: task.id,
+        label: task.title,
+      })),
+    ],
+    [tasks]
+  );
+
   const handleClearFilters = () => {
     setSelectedTaskId("");
     setFromDate("");
@@ -151,22 +166,17 @@ export function TimeLogsPage() {
           >
             Task
           </label>
-          <select
+          <FilterSelect
             id="logs-task-filter"
+            variant="field"
+            ariaLabel="Filter by task"
             value={selectedTaskId}
-            onChange={(e) => {
-              setSelectedTaskId(e.target.value);
+            options={taskFilterOptions}
+            onChange={(nextTaskId) => {
+              setSelectedTaskId(nextTaskId);
               setPage(1);
             }}
-            className="rounded-lg border border-light-outline bg-light-surface px-gutter-md py-gutter-sm font-body text-body-md text-light-on-surface focus:border-charcoal-sidebar focus:ring-charcoal-sidebar"
-          >
-            <option value="">All Tasks</option>
-            {tasks.map((task) => (
-              <option key={task.id} value={task.id}>
-                {task.title}
-              </option>
-            ))}
-          </select>
+          />
         </div>
 
         <div className="flex flex-col gap-gutter-xs">

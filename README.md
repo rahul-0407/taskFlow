@@ -6,25 +6,47 @@ A personal task management and time-tracking web application built as a Bun + Tu
 
 ## 1. Project Overview
 
-TaskFlow helps individual users organize their work, track time spent on tasks with a persistent live timer, review historical time logs on a calendar and timeline, and analyze personal productivity metrics.
+TaskFlow helps individual users organize personal tasks, generate structured task titles and descriptions from natural-language notes (via Google Gemini AI with an optional local fallback parser), track active work with a persistent live timer, review historical time logs on a calendar and timeline, and analyze personal productivity metrics.
 
 ---
 
-## 2. Features
+## 2. Live Demo
 
-- **Authentication**: User signup, login, logout, and session persistence via HTTP-only JWT cookies.
+- **Frontend (Vercel):** *Pending deployment*
+- **Backend API (Render):** *Pending deployment*
+- **Health Check:** *Pending deployment (`GET /api/health`)*
+
+---
+
+## 3. Test Credentials / Reviewer Registration
+
+No pre-seeded public demo account is hardcoded in the live environment. Reviewers can create a personal account directly on the `/signup` page:
+
+1. Navigate to `/signup` on the deployed frontend.
+2. Enter a name, email address, and password (minimum 8 characters).
+3. Submitting the form creates an isolated user account and signs you in automatically via an HTTP-only JWT cookie.
+
+---
+
+## 4. Features
+
+- **Authentication**: User signup, login, logout, and session persistence via HTTP-only JWT cookies (`/login`, `/signup`, `/api/auth/*`).
 - **Task Management**:
   - Create, read, update, and delete user-owned tasks (`PENDING`, `IN_PROGRESS`, `COMPLETED`).
-  - Natural-language task creation parser (extracts due dates, priority, and tags/estimates on the client).
-  - Kanban board view (`/tasks`) and individual task detail view (`/tasks/:id`).
+  - Kanban board view (`/tasks`) and task detail view (`/tasks/:id`).
+  - New tasks default to `PENDING` and automatically move to `IN_PROGRESS` when a timer starts.
+- **AI-Powered Task Generation & Local Fallback**:
+  - `POST /api/ai/suggest-task` integrates Google Gemini (`gemini-2.5-flash`) with structured JSON output + Zod validation.
+  - Populates editable `title` and `description` fields in `TaskFormModal` without auto-creating the task.
+  - Preserves user input on error and offers an explicit **Use Local Fallback** deterministic parser (`parseNaturalLanguageTask`), clearly labeled as non-AI.
 - **Persistent Active Timer**:
-  - Start and stop timers on individual tasks (`TimeLog` records).
+  - Start and stop timers on individual tasks (`POST /api/tasks/:id/timer/start`, `POST /api/tasks/:id/timer/stop`).
   - Enforces at most one active timer per user at the database level (`TimeLog_one_active_timer_per_user_idx`).
-  - Shared `ActiveTimerContext` keeps the live timer synchronized across all authenticated routes.
+  - Shared `ActiveTimerContext` keeps the live timer synchronized across all authenticated routes and page reloads.
 - **Personal Productivity Dashboard (`/`)**:
   - Daily summary KPIs, active timer banner, and task overview backed by `/api/summary/daily` and `/api/tasks`.
 - **Time-Tracking Calendar (`/calendar`)**:
-  - Monthly calendar grid and daily timeline backed by persisted `TimeLog` records and daily summaries.
+  - Monthly calendar grid and daily timeline backed by persisted `TimeLog` records.
 - **Personal Productivity Analytics (`/analytics`)**:
   - 30-day time-tracking bar chart, task status breakdown, and personal productivity metrics.
 - **Time Logs (`/time-logs`)**:
@@ -34,251 +56,224 @@ TaskFlow helps individual users organize their work, track time spent on tasks w
 
 ---
 
-## 3. Tech Stack
+## 5. Screenshots
+
+*Screenshots pending post-deployment capture. See [docs/screenshots/CHECKLIST.md](docs/screenshots/CHECKLIST.md) for the capture checklist.*
+
+---
+
+## 6. Technology Stack
 
 - **Runtime & Package Manager**: Bun (`1.3.9`), Node.js (`>= 24` engines)
 - **Monorepo & Task Runner**: Turborepo + Bun Workspaces
 - **Frontend (`apps/web`)**: React 19, Vite 6, TypeScript, Tailwind CSS 3, React Router 7
-- **Backend (`apps/backend`)**: Express, TypeScript (executed with Bun), Zod, `bcryptjs`, `jsonwebtoken`, `helmet`, `cors`
-- **Database & ORM (`packages/db`)**: PostgreSQL on Neon, Prisma 7 (`7.10.1`) with `@prisma/adapter-pg`
+- **Backend (`apps/backend`)**: Express 5, TypeScript (executed with Bun), Zod, `bcryptjs`, `jsonwebtoken`, `helmet`, `cors`, `express-rate-limit`
+- **AI Integration**: Google Gemini REST API (`gemini-2.5-flash`, server-side only)
+- **Database & ORM (`packages/db`)**: PostgreSQL on Neon, Prisma 7 (`@prisma/adapter-pg` + `pg`)
 - **Shared Contracts (`packages/shared`)**: Shared Zod schemas and TypeScript DTOs
-- **Testing**: Vitest + Supertest (backend integration tests), `bun test` (frontend unit tests)
+- **Testing**: Vitest + Supertest (backend), `bun test` (frontend unit tests)
 
 ---
 
-## 4. Architecture Overview
+## 7. Architecture Diagram
 
-- **Frontend (`apps/web`)**: Single-page application served by Vite in development (port `3000`) and built to static assets (`dist/`) for production. Communicates with the backend via a typed fetch client (`apps/web/src/lib/api.ts`) with `credentials: "include"` so HTTP-only auth cookies are sent automatically.
-- **Backend (`apps/backend`)**: Express REST API running on Bun. Validates inputs with `@taskflow/shared` Zod schemas, enforces authentication via `requireAuth` middleware, scopes all queries and mutations to `req.user.id`, and applies `helmet`, `cors`, `originCheck`, and `authRateLimiter` security middleware.
-- **Database (`packages/db`)**: Prisma 7 schema (`User`, `Task`, `TimeLog`) backed by Neon PostgreSQL. Composite key `Task_id_userId_key` and foreign key `TimeLog_taskId_userId_fkey` enforce task ownership integrity, and a partial unique index `TimeLog_one_active_timer_per_user_idx` prevents concurrent active timers per user.
+```text
+┌──────────────────────────────────────────────────────────────────────┐
+│                         User Browser (HTTPS)                         │
+└───────────────┬──────────────────────────────────────┬───────────────┘
+                │                                      │
+                ▼                                      ▼
+┌───────────────────────────────┐      ┌───────────────────────────────┐
+│      Vercel (Frontend)        │      │       Render (Backend)        │
+│  apps/web (React 19 + Vite 6) │─────▶│  apps/backend (Bun + Express) │
+│  + @taskflow/shared           │      │  + @taskflow/shared           │
+│  SPA rewrite -> /index.html   │      │  + @taskflow/db               │
+└───────────────────────────────┘      └───────┬───────────────┬───────┘
+                                               │               │
+                                               ▼               ▼
+                                 ┌──────────────────┐  ┌───────────────┐
+                                 │ Neon PostgreSQL  │  │ Google Gemini │
+                                 │ DATABASE_URL     │  │ API           │
+                                 │ DIRECT_URL       │  │ GEMINI_API_KEY│
+                                 └──────────────────┘  └───────────────┘
+```
 
 ---
 
-## 5. Monorepo Structure
+## 8. Project Folder Structure
 
 ```text
 .
 ├── apps/
-│   ├── backend/          # Express + Bun REST API and Vitest/Supertest suite
+│   ├── backend/          # Express + Bun REST API, auth/task/timer/AI modules, Vitest suite
 │   └── web/              # React 19 + Vite + Tailwind CSS frontend
 ├── packages/
-│   ├── db/               # Prisma 7 schema, migrations, client, and seed scripts
-│   └── shared/           # Shared Zod validation schemas and TypeScript types
-├── docs/                 # Design system and frontend transformation documentation
+│   ├── db/               # Prisma 7 schema, migrations, generated client, prisma.config.ts
+│   ├── shared/           # Shared Zod validation schemas and TypeScript DTOs
+│   ├── eslint-config/    # Shared ESLint configuration
+│   ├── typescript-config/# Shared TypeScript configuration
+│   └── ui/               # Shared UI package from monorepo template
+├── docs/                 # Design system, deployment guide, submission checklist, prompts
+├── .bun-version          # Pinned Bun runtime version (1.3.9)
+├── render.yaml           # Render backend deployment blueprint
+├── vercel.json           # Vercel frontend deployment & SPA rewrite config
 ├── package.json          # Root scripts and workspace configuration
 └── turbo.json            # Turborepo pipeline configuration
 ```
 
 ---
 
-## 6. Local Setup
+## 9. Database Schema and Relationships
+
+Defined in `packages/db/prisma/schema.prisma`:
+
+- **`User`**: `id` (UUID PK), `name`, `email` (unique), `passwordHash`, `createdAt`, `updatedAt`.
+  - One-to-many with `Task` (`onDelete: Cascade`).
+  - One-to-many with `TimeLog` (`onDelete: Cascade`).
+- **`Task`**: `id` (UUID PK), `userId` (UUID FK -> `User.id`), `title`, `description`, `status` (`PENDING` | `IN_PROGRESS` | `COMPLETED`), `createdAt`, `updatedAt`, `completedAt`.
+  - Composite unique key `@@unique([id, userId])` (`Task_id_userId_key`).
+- **`TimeLog`**: `id` (UUID PK), `userId` (UUID FK -> `User.id`), `taskId` (UUID), `startTime`, `endTime` (nullable while active), `duration` (seconds), `createdAt`.
+  - Composite foreign key `[taskId, userId]` -> `Task(id, userId)` (`TimeLog_taskId_userId_fkey`), enforcing ownership integrity at the database level.
+  - Partial unique index `TimeLog_one_active_timer_per_user_idx` ensuring at most one `endTime IS NULL` row per user.
+
+---
+
+## 10. Local Development Setup
 
 ### Prerequisites
-
-- [Bun](https://bun.sh/) (`1.3.9` or compatible)
+- [Bun](https://bun.sh/) (`1.3.9`)
 - Node.js (`>= 24`)
-- A PostgreSQL database (e.g., [Neon](https://neon.tech/))
+- PostgreSQL database (e.g., [Neon](https://neon.tech/))
 
 ### Steps
-
-1. **Install dependencies** from the repository root:
+1. Install dependencies from the repository root:
    ```bash
    bun install
    ```
-
-2. **Configure environment variables** (see Section 7) by copying each `.env.example` to `.env`:
+2. Copy environment templates:
    ```bash
    cp packages/db/.env.example packages/db/.env
    cp apps/backend/.env.example apps/backend/.env
    cp apps/web/.env.example apps/web/.env
    ```
-
-3. **Generate the Prisma client and apply migrations**:
+3. Fill in `DATABASE_URL` and `DIRECT_URL` in `packages/db/.env`, `JWT_SECRET` (32+ chars) in `apps/backend/.env`, and optionally `GEMINI_API_KEY` in `apps/backend/.env`.
+4. Generate the Prisma client and run migrations:
    ```bash
    bun run db:generate
    bun run db:migrate
    ```
-
-4. **Start development servers**:
+5. Start all development servers:
    ```bash
    bun run dev
    ```
+   - Frontend: `http://localhost:3000`
+   - Backend: `http://localhost:4000`
 
 ---
 
-## 7. Environment Variables
+## 11. Environment Variables
 
-### `packages/db/.env` (see `packages/db/.env.example`)
-| Variable | Description |
-| --- | --- |
-| `DATABASE_URL` | Pooled PostgreSQL connection string (used at runtime) |
-| `DIRECT_URL` | Direct/unpooled PostgreSQL connection string (used for Prisma migrations) |
+### `packages/db/.env` (`packages/db/.env.example`)
+- `DATABASE_URL` — Pooled PostgreSQL connection string (used at runtime).
+- `DIRECT_URL` — Direct/unpooled PostgreSQL connection string (used by Prisma CLI migrations).
 
-### `apps/backend/.env` (see `apps/backend/.env.example`)
-| Variable | Description |
-| --- | --- |
-| `NODE_ENV` | `development` or `production` |
-| `PORT` | Backend HTTP port (e.g., `4000`) |
-| `CORS_ORIGIN` | Allowed frontend origin (e.g., `http://localhost:3000`) |
-| `JWT_SECRET` | Secret key used to sign JWT session tokens |
-| `JWT_EXPIRES_IN` | JWT expiration duration (e.g., `7d`) |
-| `COOKIE_NAME` | Name of the HTTP-only auth cookie |
-| `GEMINI_API_KEY` | Google Gemini API key (server-side only, optional if using fallback) |
-| `GEMINI_MODEL` | Gemini model name (default: `gemini-2.5-flash`) |
+### `apps/backend/.env` (`apps/backend/.env.example`)
+- `NODE_ENV` — `development`, `test`, or `production`.
+- `PORT` — HTTP port (default `4000`).
+- `CORS_ORIGIN` — Allowed frontend origin (e.g. `http://localhost:3000`).
+- `JWT_SECRET` — Secret key for signing JWTs (minimum 32 characters).
+- `JWT_EXPIRES_IN` — Token lifetime (default `7d`).
+- `COOKIE_NAME` — HTTP-only cookie name (default `taskflow_token`).
+- `COOKIE_SAME_SITE` — `lax` (default), `strict`, or `none`.
+- `COOKIE_DOMAIN` — Optional cookie domain (leave empty for default domains).
+- `GEMINI_API_KEY` — Google Gemini API key (server-side only; optional if using local fallback).
+- `GEMINI_MODEL` — Gemini model name (default `gemini-2.5-flash`).
+- `GEMINI_TIMEOUT_MS` — Request timeout in ms (default `10000`).
 
-> Note: The backend also reads `DATABASE_URL` when connecting through `@taskflow/db`. Ensure `DATABASE_URL` is available in your backend environment when running in production or standalone.
-
-### `apps/web/.env` (see `apps/web/.env.example`)
-| Variable | Description |
-| --- | --- |
-| `VITE_API_URL` | Base URL of the backend API (e.g., `http://localhost:4000`) |
+### `apps/web/.env` (`apps/web/.env.example`)
+- `VITE_API_URL` — Backend API base URL (default `http://localhost:4000`).
 
 ---
 
-## 8. Database Migrations & Prisma Client Generation
+## 12. Database Generation and Migration Commands
 
-Run these scripts from the repository root:
+Run from the repository root:
 
 ```bash
-# Generate Prisma Client
-bun run db:generate
-
-# Validate Prisma schema
-bun run db:validate
-
-# Create/apply development migrations
-bun run db:migrate
-
-# Apply pending migrations in production/CI
-bun run db:deploy
-
-# Open Prisma Studio
-bun run db:studio
-
-# Run database seed script
-bun run db:seed
+bun run db:generate   # Generate Prisma Client
+bun run db:validate   # Validate Prisma schema
+bun run db:migrate    # Run development migrations
+bun run db:deploy     # Apply pending migrations in production
+bun run db:studio     # Open Prisma Studio
+bun run db:seed       # Run seed script
 ```
 
 ---
 
-## 9. Development Commands
-
-```bash
-# Run all workspace dev servers via Turborepo
-bun run dev
-
-# Run only the backend in watch mode
-bun run --filter @taskflow/backend dev
-
-# Run only the frontend Vite dev server (port 3000)
-bun run --filter @taskflow/web dev
-```
-
----
-
-## 10. Test & Build Commands
-
-```bash
-# Run backend Vitest + Supertest integration suite (requires database access)
-bun run --filter @taskflow/backend test
-
-# Run frontend unit tests
-bun test apps/web/src/lib/formatDuration.test.ts apps/web/src/lib/parseNaturalLanguageTask.test.ts apps/web/src/lib/calendarUtils.test.ts apps/web/src/lib/analyticsUtils.test.ts apps/web/src/lib/timeLogsUtils.test.ts
-
-# Type-check all workspaces
-bun run check-types
-
-# Build frontend and backend
-bun run --filter @taskflow/web build
-bun run --filter @taskflow/backend build
-
-# Build all workspaces via Turborepo
-bun run build
-```
-
----
-
-## 11. API Endpoint Overview
+## 13. API Endpoint Overview
 
 | Method | Endpoint | Auth | Description |
 | --- | --- | --- | --- |
-| `GET` | `/api/health` | Public | Health check endpoint |
-| `POST` | `/api/auth/signup` | Public | Register a new user and set auth cookie |
-| `POST` | `/api/auth/login` | Public | Authenticate user and set auth cookie |
-| `POST` | `/api/auth/logout` | Public | Clear auth cookie |
-| `GET` | `/api/auth/me` | Required | Get currently authenticated user |
-| `POST` | `/api/ai/suggest-task` | Required | Generate structured task title and description via Gemini AI |
-| `GET` | `/api/tasks` | Required | List user tasks (supports filtering, sorting, pagination) |
-| `POST` | `/api/tasks` | Required | Create a new task |
-| `GET` | `/api/tasks/:id` | Required | Get a single task owned by the user |
-| `PATCH` | `/api/tasks/:id` | Required | Update a task owned by the user |
-| `DELETE` | `/api/tasks/:id` | Required | Delete a task owned by the user |
-| `POST` | `/api/tasks/:id/timer/start` | Required | Start a timer for a task |
-| `POST` | `/api/tasks/:id/timer/stop` | Required | Stop the active timer for a task |
-| `GET` | `/api/timer/active` | Required | Get the user's currently active timer (or `null`) |
-| `GET` | `/api/time-logs` | Required | List time logs (supports interval-overlap date filtering, `taskId`, sorting, pagination) |
+| `GET` | `/api/health` | Public | Health check & database connectivity |
+| `POST` | `/api/auth/signup` | Public | Register user & set HTTP-only JWT cookie |
+| `POST` | `/api/auth/login` | Public | Authenticate user & set HTTP-only JWT cookie |
+| `POST` | `/api/auth/logout` | Public | Clear HTTP-only JWT cookie |
+| `GET` | `/api/auth/me` | Required | Get current authenticated user |
+| `POST` | `/api/ai/suggest-task` | Required | Generate structured task title & description via Gemini AI |
+| `GET` | `/api/tasks` | Required | List user tasks (filter, sort, paginate) |
+| `POST` | `/api/tasks` | Required | Create a task |
+| `GET` | `/api/tasks/:id` | Required | Get a user-owned task |
+| `PATCH` | `/api/tasks/:id` | Required | Update a user-owned task |
+| `DELETE` | `/api/tasks/:id` | Required | Delete a user-owned task |
+| `POST` | `/api/tasks/:id/timer/start` | Required | Start timer for a task |
+| `POST` | `/api/tasks/:id/timer/stop` | Required | Stop active timer for a task |
+| `GET` | `/api/timer/active` | Required | Get user's active timer (or `null`) |
+| `GET` | `/api/time-logs` | Required | List time logs (interval-overlap date filter, `taskId`, paginate) |
 | `GET` | `/api/tasks/:id/time-logs` | Required | List time logs for a specific task |
-| `GET` | `/api/summary/daily` | Required | Get daily tracked time and task summary |
+| `GET` | `/api/summary/daily` | Required | Get daily tracked time & task summary |
 
 ---
 
-## 12. Authentication & Security Notes
+## 14. Authentication and Security
 
-- **HTTP-only Cookies**: Authentication tokens are stored in HTTP-only cookies, not `localStorage` or `sessionStorage`.
-- **Password Hashing**: Passwords are hashed using `bcryptjs` with 12 salt rounds.
-- **Middleware Protections**:
-  - `helmet` for HTTP security headers
-  - `cors` restricted to `CORS_ORIGIN` with credentials enabled
-  - `originCheck` middleware for state-changing requests
-  - `authRateLimiter` on authentication endpoints
-  - `requireAuth` middleware validating JWT tokens on protected routes
-- **Data Ownership**: All task, timer, time-log, and summary queries filter by the authenticated `userId`.
-- **Cross-Origin Deployment Note**: The backend cookie configuration currently sets `sameSite: "lax"` (with `secure: NODE_ENV === "production"`). If deploying frontend and backend on **different top-level domains** (not subdomains of the same site), `sameSite` must be updated to `"none"` with `secure: true`.
+- **HTTP-only JWT Cookies**: Tokens are stored in `HttpOnly` cookies (`credentials: "include"` on frontend `fetch`), never `localStorage` or `sessionStorage`.
+- **Password Hashing**: `bcryptjs` with 12 salt rounds.
+- **Security Middleware**: `helmet`, `cors` (restricted to `CORS_ORIGIN` with `credentials: true`), `originCheck` on `POST`/`PUT`/`PATCH`/`DELETE`, `authRateLimiter` (20 req / 15 min), and `aiRateLimiter` (15 req / min).
+- **Cross-Origin Production Cookies**: Default `*.vercel.app` and `*.onrender.com` URLs are cross-site and require `COOKIE_SAME_SITE="none"` with `NODE_ENV="production"` (`secure: true`). For reliable cookie behavior across all browsers (including Safari), custom subdomains under the same registrable domain (`app.yourdomain.com` + `api.yourdomain.com`) with `COOKIE_SAME_SITE="lax"` and `COOKIE_DOMAIN=".yourdomain.com"` are recommended.
 
 ---
 
-## 13. Deployment Instructions
+## 15. Testing Commands
 
-### 1. Database (Neon PostgreSQL)
-1. Provision a Neon PostgreSQL database and obtain both `DATABASE_URL` (pooled) and `DIRECT_URL` (direct).
-2. Run migrations against production:
-   ```bash
-   bun run db:deploy
-   ```
+```bash
+# Backend Vitest + Supertest integration & unit tests (requires database access)
+bun run --filter @taskflow/backend test
 
-### 2. Backend (`apps/backend`)
-1. Deploy `apps/backend` to a Bun-compatible host (e.g., Railway, Render, Fly.io, or a Docker container running Bun).
-2. Set production environment variables: `NODE_ENV=production`, `PORT`, `CORS_ORIGIN` (your deployed frontend URL), `JWT_SECRET`, `JWT_EXPIRES_IN`, `COOKIE_NAME`, and `DATABASE_URL`.
-3. Build and start:
-   ```bash
-   bun run --filter @taskflow/backend build
-   bun run --filter @taskflow/backend start
-   ```
-   *(If your host runs TypeScript directly with Bun, `bun run src/server.ts` is used by `start`.)*
+# Frontend unit tests
+bun test apps/web/src/lib/formatDuration.test.ts apps/web/src/lib/parseNaturalLanguageTask.test.ts apps/web/src/lib/calendarUtils.test.ts apps/web/src/lib/analyticsUtils.test.ts apps/web/src/lib/timeLogsUtils.test.ts apps/web/src/components/taskFormAiHelpers.test.ts
 
-### 3. Frontend (`apps/web`)
-1. Deploy `apps/web` to a static/SPA host (e.g., Vercel, Netlify, or Cloudflare Pages).
-2. Set `VITE_API_URL` to your deployed backend URL.
-3. Build command:
-   ```bash
-   bun run --filter @taskflow/web build
-   ```
-4. Publish directory: `apps/web/dist`. Configure SPA fallback routing to `index.html` for client-side routes (`/tasks`, `/calendar`, `/analytics`, `/time-logs`, `/settings`).
+# Typecheck all workspaces
+bun run check-types
+
+# Production builds
+bun run --filter @taskflow/web build
+bun run --filter @taskflow/backend build
+```
 
 ---
 
-## 14. Known Limitations
+## 16. Deployment Instructions (Vercel + Render + Neon)
 
-- **Cross-origin cookie setting**: Deploying frontend and backend on different top-level domains requires changing cookie `sameSite` from `"lax"` to `"none"` (with `secure: true`).
-- **Pre-existing ESLint + Bun issue**: Running `eslint` via `@repo/eslint-config` under Bun's isolated `node_modules` fails with `Cannot find package '@babel/preset-typescript'` (inherited from the starter `create-turbo` template). TypeScript type-checking (`bun run check-types`), builds, and tests run cleanly.
-- **AI Task Generation**: Requires `GEMINI_API_KEY` on the backend (`apps/backend/.env`) to use Google Gemini (`gemini-2.5-flash`). If unconfigured or unavailable, the UI preserves the user's input and offers an explicit local deterministic fallback parser.
+See [docs/DEPLOYMENT-GUIDE.md](docs/DEPLOYMENT-GUIDE.md) for full step-by-step instructions, exact Vercel/Render settings, environment variable tables, cross-site cookie guidance, and troubleshooting.
+
+- **Database (Neon)**: Run `bun run db:deploy` using `DIRECT_URL` (unpooled) and configure `DATABASE_URL` (pooled) for runtime.
+- **Backend (Render)**: Web Service with Bun runtime (`.bun-version` = `1.3.9`), Root Directory `.`, Build Command `bun install && bun run db:generate && bun run --filter @taskflow/backend build`, Pre-Deploy Command `bun run db:deploy`, Start Command `bun run --filter @taskflow/backend start`, Health Check Path `/api/health`.
+- **Frontend (Vercel)**: Vite preset, Root Directory `.`, Install Command `bun install`, Build Command `bun run --filter @taskflow/web build`, Output Directory `apps/web/dist`, SPA rewrite via `vercel.json`.
 
 ---
 
-## 15. Screenshots / Demo
+## 17. Known Limitations
 
-- *Dashboard (`/`) — [Placeholder: add screenshot of Personal Productivity Dashboard]*
-- *Task Kanban (`/tasks`) — [Placeholder: add screenshot of Kanban Board & Natural-Language Task Input]*
-- *Calendar (`/calendar`) — [Placeholder: add screenshot of Time-Tracking Calendar & Daily Timeline]*
-- *Analytics (`/analytics`) — [Placeholder: add screenshot of Personal Productivity Analytics]*
-- *Time Logs (`/time-logs`) — [Placeholder: add screenshot of Filterable Time Logs]*
+- **Cross-site cookies on default hosting domains**: Browsers with strict third-party cookie blocking (e.g., Safari ITP) may block cookies between `*.vercel.app` and `*.onrender.com` unless custom subdomains on the same registrable domain are used.
+- **Pre-existing ESLint + Bun issue**: Running `eslint` via `@repo/eslint-config` (`@babel/eslint-parser`) under Bun's isolated `node_modules` fails with `Cannot find package '@babel/preset-typescript'` (inherited from the starter `create-turbo` template). TypeScript type-checking (`bun run check-types`), builds, and tests run cleanly.
+- **Live browser E2E pending**: Automated browser E2E tests were not run in this environment; manual live verification after deployment is tracked in [docs/SUBMISSION-CHECKLIST.md](docs/SUBMISSION-CHECKLIST.md).

@@ -1,0 +1,35 @@
+services:
+  - type: web
+    name: taskflow-backend
+    runtime: bun
+    plan: free
+    rootDir: .
+    buildCommand: bun install && bun run db:generate && bun run --filter @taskflow/backend build
+    preDeployCommand: bun run db:deploy
+    startCommand: bun run --filter @taskflow/backend start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 4000
+      - key: CORS_ORIGIN
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: JWT_EXPIRES_IN
+        value: 7d
+      - key: COOKIE_NAME
+        value: taskflow_token
+      - key: COOKIE_SAME_SITE
+        value: lax
+      - key: COOKIE_DOMAIN
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-2.5-flash
