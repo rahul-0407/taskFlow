@@ -23,32 +23,35 @@ describe("Daily Summary API", () => {
 
     const tPending = await userAgent.post("/api/tasks").send({
       title: "Pending Task",
-      status: "PENDING",
     });
     expect(tPending.status).toBe(201);
 
     const tMidnight = await userAgent.post("/api/tasks").send({
       title: "Midnight Crossing Task",
-      status: "IN_PROGRESS",
     });
     midnightTaskId = tMidnight.body.data.id;
+    await userAgent
+      .patch(`/api/tasks/${midnightTaskId}`)
+      .send({ status: "IN_PROGRESS" });
 
     const tActive = await userAgent.post("/api/tasks").send({
       title: "Active Today Task",
-      status: "IN_PROGRESS",
     });
     activeTaskId = tActive.body.data.id;
+    await userAgent
+      .patch(`/api/tasks/${activeTaskId}`)
+      .send({ status: "IN_PROGRESS" });
 
     const tCompleted = await userAgent.post("/api/tasks").send({
       title: "Completed On Dec 1 IST",
-      status: "COMPLETED",
     });
     completedTaskId = tCompleted.body.data.id;
 
-    // Set completedAt explicitly inside 2026-12-01 Asia/Kolkata
+    // Set status COMPLETED and completedAt explicitly inside 2026-12-01 Asia/Kolkata
     await prisma.task.update({
       where: { id: completedTaskId },
       data: {
+        status: "COMPLETED",
         completedAt: new Date("2026-12-01T15:00:00.000+05:30"),
       },
     });

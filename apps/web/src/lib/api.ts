@@ -9,6 +9,8 @@ import type {
   LoginInput,
   PaginatedResponse,
   SignupInput,
+  SuggestTaskInput,
+  SuggestTaskSuggestion,
   TaskDto,
   TaskQueryInput,
   TimeLogDto,
@@ -57,7 +59,10 @@ export async function apiRequest<T>(
       headers,
       credentials: "include",
     });
-  } catch {
+  } catch (err) {
+    if (err instanceof Error && err.name === "AbortError") {
+      throw err;
+    }
     throw new ApiClientError(
       "Unable to reach the server. Please check your connection and try again.",
       0,
@@ -165,7 +170,7 @@ function toQueryString(params: Record<string, string | number | undefined>): str
 }
 
 export const taskApi = {
-  list(query: Partial<TaskQueryInput> = {}) {
+  list(query: Partial<TaskQueryInput> = {}, signal?: AbortSignal) {
     const qs = toQueryString({
       page: query.page,
       limit: query.limit,
@@ -176,14 +181,16 @@ export const taskApi = {
     });
     return apiRequest<PaginatedResponse<TaskDto>>(`/api/tasks${qs}`, {
       method: "GET",
+      signal,
     });
   },
 
-  getById(taskId: string) {
+  getById(taskId: string, signal?: AbortSignal) {
     return apiRequest<ApiSuccess<TaskDto>>(
       `/api/tasks/${encodeURIComponent(taskId)}`,
       {
         method: "GET",
+        signal,
       }
     );
   },
@@ -252,5 +259,17 @@ export const timeLogApi = {
     return apiRequest<PaginatedResponse<TimeLogDto>>(`/api/time-logs${qs}`, {
       method: "GET",
     });
+  },
+};
+
+export const aiApi = {
+  suggestTask(input: SuggestTaskInput) {
+    return apiRequest<ApiSuccess<SuggestTaskSuggestion>>(
+      "/api/ai/suggest-task",
+      {
+        method: "POST",
+        body: JSON.stringify(input),
+      }
+    );
   },
 };

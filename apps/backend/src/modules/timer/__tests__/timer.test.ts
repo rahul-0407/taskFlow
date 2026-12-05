@@ -45,9 +45,11 @@ describe("Timer API", () => {
 
     const tDone = await user1.post("/api/tasks").send({
       title: "Completed Task",
-      status: "COMPLETED",
     });
     completedTaskId = tDone.body.data.id;
+    await user1
+      .patch(`/api/tasks/${completedTaskId}`)
+      .send({ status: "COMPLETED" });
 
     const u2t = await user2.post("/api/tasks").send({
       title: "User 2 Task",
@@ -119,6 +121,25 @@ describe("Timer API", () => {
     const activeRes = await user1.get("/api/timer/active");
     expect(activeRes.status).toBe(200);
     expect(activeRes.body.data).toBeNull();
+
+    // Task remains IN_PROGRESS after stopping timer
+    const taskAfterStop = await user1.get(`/api/tasks/${task1Id}`);
+    expect(taskAfterStop.status).toBe(200);
+    expect(taskAfterStop.body.data.status).toBe("IN_PROGRESS");
+  });
+
+  it("handles concurrent timer start requests without creating duplicate active sessions", async () => {
+    const [resA, resB] = await Promise.all([
+      user1.post(`/api/tasks/${task1Id}/timer/start`),
+      user1.post(`/api/tasks/${task2Id}/timer/start`),
+    ]);
+
+    const statuses = [resA.status, resB.status].sort((a, b) => a - b);
+    expect(statuses).toEqual([201, 409]);
+
+    const winnerTaskId = resA.status === 201 ? task1Id : task2Id;
+    const stopWinner = await user1.post(`/api/tasks/${winnerTaskId}/timer/stop`);
+    expect(stopWinner.status).toBe(200);
   });
 
   it("prevents starting a timer on a COMPLETED task", async () => {

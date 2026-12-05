@@ -1,12 +1,15 @@
 import { Link } from "react-router-dom";
 import type { TaskDto, TaskStatusType } from "@taskflow/shared";
-import { useActiveTimer } from "../features/timer/ActiveTimerContext";
+import {
+  ActiveTimerElapsedText,
+  useActiveTimer,
+} from "../features/timer/ActiveTimerContext";
 import {
   formatCompactDuration,
-  formatElapsedHHMMSS,
   formatShortDate,
 } from "../lib/formatDuration";
 import { StatusBadge } from "./StatusBadge";
+import { StatusSelect } from "./StatusSelect";
 
 interface TaskCardProps {
   task: TaskDto;
@@ -25,7 +28,6 @@ export function TaskCard({
 }: TaskCardProps) {
   const {
     activeTimer,
-    elapsedSeconds,
     isStarting,
     isStopping,
     startTimer,
@@ -125,9 +127,11 @@ export function TaskCard({
             schedule
           </span>
           <span>
-            {isThisTaskActive
-              ? formatElapsedHHMMSS(elapsedSeconds)
-              : formatCompactDuration(task.totalSeconds)}
+            {isThisTaskActive ? (
+              <ActiveTimerElapsedText />
+            ) : (
+              formatCompactDuration(task.totalSeconds)
+            )}
           </span>
         </span>
         <span
@@ -143,23 +147,14 @@ export function TaskCard({
 
       {/* Bottom Controls: Status Switcher + Timer Action */}
       <div className="flex items-center justify-between gap-gutter-sm pt-gutter-xs border-t border-light-outline/30">
-        <select
-          aria-label={`Change status for ${task.title}`}
+        <StatusSelect
+          ariaLabel={`Change status for ${task.title}`}
           value={task.status}
           disabled={isUpdatingStatus}
-          onChange={(e) =>
-            onStatusChange(task.id, e.target.value as TaskStatusType)
-          }
-          className={
-            isThisTaskActive
-              ? "rounded-full border border-on-charcoal-sidebar/20 bg-charcoal-elevated px-gutter-sm py-1 font-label text-label-sm text-on-charcoal-sidebar focus:border-lime-accent focus:ring-lime-accent"
-              : "rounded-full border border-light-outline bg-light-surface px-gutter-sm py-1 font-label text-label-sm text-light-on-surface focus:border-charcoal-sidebar focus:ring-charcoal-sidebar"
-          }
-        >
-          <option value="PENDING">Pending</option>
-          <option value="IN_PROGRESS">In Progress</option>
-          <option value="COMPLETED">Completed</option>
-        </select>
+          variant="pill"
+          theme={isThisTaskActive ? "dark" : "light"}
+          onChange={(nextStatus) => onStatusChange(task.id, nextStatus)}
+        />
 
         {isThisTaskActive ? (
           <button

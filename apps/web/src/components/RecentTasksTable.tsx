@@ -1,9 +1,11 @@
 import { Link } from "react-router-dom";
 import type { TaskDto } from "@taskflow/shared";
-import { useActiveTimer } from "../features/timer/ActiveTimerContext";
+import {
+  ActiveTimerElapsedText,
+  useActiveTimer,
+} from "../features/timer/ActiveTimerContext";
 import {
   formatCompactDuration,
-  formatElapsedHHMMSS,
   formatShortDate,
 } from "../lib/formatDuration";
 import { StatusBadge } from "./StatusBadge";
@@ -21,7 +23,6 @@ export function RecentTasksTable({
 }: RecentTasksTableProps) {
   const {
     activeTimer,
-    elapsedSeconds,
     isStarting,
     isStopping,
     startTimer,
@@ -123,9 +124,11 @@ export function RecentTasksTable({
                       <StatusBadge status={task.status} />
                     </td>
                     <td className="py-gutter-md px-gutter-md font-body text-body-md text-light-on-surface tabular-nums">
-                      {isThisActive
-                        ? formatElapsedHHMMSS(elapsedSeconds)
-                        : formatCompactDuration(task.totalSeconds)}
+                      {isThisActive ? (
+                        <ActiveTimerElapsedText />
+                      ) : (
+                        formatCompactDuration(task.totalSeconds)
+                      )}
                     </td>
                     <td className="py-gutter-md px-gutter-md font-body text-body-md text-light-on-surface-muted tabular-nums">
                       {formatShortDate(task.updatedAt)}

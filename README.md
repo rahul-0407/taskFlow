@@ -123,6 +123,8 @@ TaskFlow helps individual users organize their work, track time spent on tasks w
 | `JWT_SECRET` | Secret key used to sign JWT session tokens |
 | `JWT_EXPIRES_IN` | JWT expiration duration (e.g., `7d`) |
 | `COOKIE_NAME` | Name of the HTTP-only auth cookie |
+| `GEMINI_API_KEY` | Google Gemini API key (server-side only, optional if using fallback) |
+| `GEMINI_MODEL` | Gemini model name (default: `gemini-2.5-flash`) |
 
 > Note: The backend also reads `DATABASE_URL` when connecting through `@taskflow/db`. Ensure `DATABASE_URL` is available in your backend environment when running in production or standalone.
 
@@ -205,6 +207,7 @@ bun run build
 | `POST` | `/api/auth/login` | Public | Authenticate user and set auth cookie |
 | `POST` | `/api/auth/logout` | Public | Clear auth cookie |
 | `GET` | `/api/auth/me` | Required | Get currently authenticated user |
+| `POST` | `/api/ai/suggest-task` | Required | Generate structured task title and description via Gemini AI |
 | `GET` | `/api/tasks` | Required | List user tasks (supports filtering, sorting, pagination) |
 | `POST` | `/api/tasks` | Required | Create a new task |
 | `GET` | `/api/tasks/:id` | Required | Get a single task owned by the user |
@@ -268,7 +271,7 @@ bun run build
 
 - **Cross-origin cookie setting**: Deploying frontend and backend on different top-level domains requires changing cookie `sameSite` from `"lax"` to `"none"` (with `secure: true`).
 - **Pre-existing ESLint + Bun issue**: Running `eslint` via `@repo/eslint-config` under Bun's isolated `node_modules` fails with `Cannot find package '@babel/preset-typescript'` (inherited from the starter `create-turbo` template). TypeScript type-checking (`bun run check-types`), builds, and tests run cleanly.
-- **No AI backend integration**: Natural-language task creation is parsed deterministically on the client; no external LLM API is required or configured.
+- **AI Task Generation**: Requires `GEMINI_API_KEY` on the backend (`apps/backend/.env`) to use Google Gemini (`gemini-2.5-flash`). If unconfigured or unavailable, the UI preserves the user's input and offers an explicit local deterministic fallback parser.
 
 ---
 

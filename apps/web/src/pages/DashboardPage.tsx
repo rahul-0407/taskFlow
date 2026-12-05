@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import type { DailySummaryDto, TaskDto } from "@taskflow/shared";
 import { ActiveTimerBanner } from "../components/ActiveTimerBanner";
@@ -33,8 +33,12 @@ export function DashboardPage() {
   const timeZone = getBrowserTimeZone();
   const todayStr = getLocalDateYYYYMMDD(new Date(), timeZone);
 
-  const loadDashboard = useCallback(async () => {
-    setIsLoading(true);
+  const hasLoadedRef = useRef(false);
+
+  const loadDashboard = useCallback(async (options?: { silent?: boolean }) => {
+    if (!options?.silent) {
+      setIsLoading(true);
+    }
     setError(null);
     try {
       const [summaryRes, tasksRes] = await Promise.all([
@@ -46,11 +50,14 @@ export function DashboardPage() {
           sortOrder: "desc",
         }),
       ]);
+      hasLoadedRef.current = true;
       setSummary(summaryRes.data);
       setRecentTasks(tasksRes.data);
     } catch (err) {
-      setSummary(null);
-      setRecentTasks([]);
+      if (!options?.silent) {
+        setSummary(null);
+        setRecentTasks([]);
+      }
       setError(
         err instanceof ApiClientError
           ? err.message
@@ -63,7 +70,12 @@ export function DashboardPage() {
 
   useEffect(() => {
     void loadDashboard();
-  }, [loadDashboard, timerRevision]);
+  }, [loadDashboard]);
+
+  useEffect(() => {
+    if (timerRevision === 0 || !hasLoadedRef.current) return;
+    void loadDashboard({ silent: true });
+  }, [timerRevision, loadDashboard]);
 
   const handleSearchChange = (value: string) => {
     setSearchValue(value);

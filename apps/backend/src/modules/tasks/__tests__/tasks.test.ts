@@ -39,10 +39,11 @@ describe("Tasks API", () => {
     await prisma.$disconnect();
   });
 
-  it("POST /api/tasks creates a task with default PENDING status and ignores client userId", async () => {
+  it("POST /api/tasks enforces PENDING status even if client sends COMPLETED, and ignores client userId", async () => {
     const res = await user1Agent.post("/api/tasks").send({
       title: "Complete TaskFlow backend",
       description: "Implement authentication and task APIs",
+      status: "COMPLETED",
       userId: user2Id,
     });
 
@@ -56,11 +57,13 @@ describe("Tasks API", () => {
   });
 
   it("GET /api/tasks returns paginated tasks scoped to the authenticated user", async () => {
-    await user1Agent.post("/api/tasks").send({
+    const createdSecond = await user1Agent.post("/api/tasks").send({
       title: "Write Vitest integration tests",
       description: "Verify CRUD and ownership",
-      status: "IN_PROGRESS",
     });
+    await user1Agent
+      .patch(`/api/tasks/${createdSecond.body.data.id}`)
+      .send({ status: "IN_PROGRESS" });
 
     const res = await user1Agent.get("/api/tasks?page=1&limit=10");
     expect(res.status).toBe(200);
@@ -107,6 +110,17 @@ describe("Tasks API", () => {
     expect(completeRes.body.data.title).toBe("Complete TaskFlow backend v2");
     expect(completeRes.body.data.status).toBe("COMPLETED");
     expect(completeRes.body.data.completedAt).not.toBeNull();
+
+    const completedAtTimestamp = completeRes.body.data.completedAt;
+    const unrelatedEditRes = await user1Agent
+      .patch(`/api/tasks/${createdTaskId}`)
+      .send({
+        title: "Complete TaskFlow backend v3",
+      });
+
+    expect(unrelatedEditRes.status).toBe(200);
+    expect(unrelatedEditRes.body.data.status).toBe("COMPLETED");
+    expect(unrelatedEditRes.body.data.completedAt).toBe(completedAtTimestamp);
 
     const reopenRes = await user1Agent
       .patch(`/api/tasks/${createdTaskId}`)

@@ -1,11 +1,12 @@
 import { Link } from "react-router-dom";
-import { useActiveTimer } from "../features/timer/ActiveTimerContext";
-import { formatElapsedHHMMSS } from "../lib/formatDuration";
+import {
+  ActiveTimerElapsedText,
+  useActiveTimer,
+} from "../features/timer/ActiveTimerContext";
 
 export function ActiveTimerBanner() {
   const {
     activeTimer,
-    elapsedSeconds,
     isLoading,
     isStopping,
     error,
@@ -75,7 +76,7 @@ export function ActiveTimerBanner() {
 
       <div className="flex items-center gap-gutter-md shrink-0">
         <span className="font-headline text-headline-lg text-on-charcoal-sidebar tabular-nums">
-          {formatElapsedHHMMSS(elapsedSeconds)}
+          <ActiveTimerElapsedText />
         </span>
         <button
           type="button"

@@ -13,7 +13,6 @@ export const createTaskSchema = z.object({
     .trim()
     .max(5000, "Description must be at most 5000 characters")
     .optional(),
-  status: taskStatusSchema.default("PENDING"),
 });
 
 export const updateTaskSchema = z

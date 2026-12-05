@@ -89,14 +89,13 @@ export async function createTask(
   userId: string,
   input: CreateTaskInput
 ): Promise<TaskDto> {
-  const status = input.status ?? "PENDING";
   const created = await prisma.task.create({
     data: {
       userId,
       title: input.title,
       description: input.description ?? null,
-      status,
-      completedAt: status === "COMPLETED" ? new Date() : null,
+      status: "PENDING",
+      completedAt: null,
     },
   });
 

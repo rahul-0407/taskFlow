@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../features/auth/AuthContext";
-import { useActiveTimer } from "../features/timer/ActiveTimerContext";
-import { formatElapsedHHMMSS } from "../lib/formatDuration";
+import {
+  ActiveTimerElapsedText,
+  useActiveTimer,
+} from "../features/timer/ActiveTimerContext";
 import { SidebarTimerWidget } from "./SidebarTimerWidget";
 
 interface NavItem {
@@ -22,7 +24,7 @@ const NAV_ITEMS: NavItem[] = [
 
 export function Sidebar() {
   const { logout } = useAuth();
-  const { activeTimer, elapsedSeconds } = useActiveTimer();
+  const { activeTimer } = useActiveTimer();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [isMobileOpen, setIsMobileOpen] = useState(false);
@@ -167,7 +169,7 @@ export function Sidebar() {
               className="inline-flex items-center gap-1.5 px-gutter-md py-1 rounded-full bg-charcoal-elevated text-lime-accent font-label text-label-sm tabular-nums"
             >
               <span className="w-2 h-2 rounded-full bg-lime-accent animate-pulse" />
-              <span>{formatElapsedHHMMSS(elapsedSeconds)}</span>
+              <span><ActiveTimerElapsedText /></span>
             </NavLink>
           ) : null}
           <button

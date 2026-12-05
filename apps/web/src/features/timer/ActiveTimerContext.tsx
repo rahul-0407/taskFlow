@@ -10,12 +10,14 @@ import {
 } from "react";
 import type { ActiveTimerDto, TimeLogDto } from "@taskflow/shared";
 import { ApiClientError, timerApi } from "../../lib/api";
-import { calculateElapsedSeconds } from "../../lib/formatDuration";
+import {
+  calculateElapsedSeconds,
+  formatElapsedHHMMSS,
+} from "../../lib/formatDuration";
 import { useAuth } from "../auth/AuthContext";
 
 interface ActiveTimerContextValue {
   activeTimer: ActiveTimerDto | null;
-  elapsedSeconds: number;
   isLoading: boolean;
   isStarting: boolean;
   isStopping: boolean;
@@ -29,6 +31,7 @@ interface ActiveTimerContextValue {
 }
 
 const ActiveTimerContext = createContext<ActiveTimerContextValue | null>(null);
+const ActiveTimerElapsedContext = createContext<number>(0);
 
 export function ActiveTimerProvider({ children }: { children: ReactNode }) {
   const { isAuthenticated, isLoading: isAuthLoading, refreshUser } = useAuth();
@@ -219,7 +222,6 @@ export function ActiveTimerProvider({ children }: { children: ReactNode }) {
   const value = useMemo<ActiveTimerContextValue>(
     () => ({
       activeTimer,
-      elapsedSeconds,
       isLoading,
       isStarting,
       isStopping,
@@ -233,7 +235,6 @@ export function ActiveTimerProvider({ children }: { children: ReactNode }) {
     }),
     [
       activeTimer,
-      elapsedSeconds,
       isLoading,
       isStarting,
       isStopping,
@@ -249,7 +250,9 @@ export function ActiveTimerProvider({ children }: { children: ReactNode }) {
 
   return (
     <ActiveTimerContext.Provider value={value}>
-      {children}
+      <ActiveTimerElapsedContext.Provider value={elapsedSeconds}>
+        {children}
+      </ActiveTimerElapsedContext.Provider>
     </ActiveTimerContext.Provider>
   );
 }
@@ -260,4 +263,13 @@ export function useActiveTimer(): ActiveTimerContextValue {
     throw new Error("useActiveTimer must be used within an ActiveTimerProvider");
   }
   return context;
+}
+
+export function useActiveTimerElapsed(): number {
+  return useContext(ActiveTimerElapsedContext);
+}
+
+export function ActiveTimerElapsedText() {
+  const elapsedSeconds = useActiveTimerElapsed();
+  return <>{formatElapsedHHMMSS(elapsedSeconds)}</>;
 }

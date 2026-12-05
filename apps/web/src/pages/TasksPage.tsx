@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
   PaginationMeta,
   TaskDto,
@@ -30,7 +30,7 @@ const COLUMNS: Array<{
 ];
 
 export function TasksPage() {
-  const { timerRevision, error: timerError, clearError } = useActiveTimer();
+  const { timerRevision } = useActiveTimer();
 
   const [tasks, setTasks] = useState<TaskDto[]>([]);
   const [meta, setMeta] = useState<PaginationMeta | null>(null);
@@ -45,16 +45,18 @@ export function TasksPage() {
   const [toast, setToast] = useState<string | null>(null);
   const [updatingTaskId, setUpdatingTaskId] = useState<string | null>(null);
 
+  const requestSeqRef = useRef(0);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const hasLoadedOnceRef = useRef(false);
+
   const [formModalState, setFormModalState] = useState<{
     isOpen: boolean;
     mode: "create" | "edit";
     task: TaskDto | null;
-    defaultStatus: TaskStatusType;
   }>({
     isOpen: false,
     mode: "create",
     task: null,
-    defaultStatus: "PENDING",
   });
 
   const [taskToDelete, setTaskToDelete] = useState<TaskDto | null>(null);
@@ -74,39 +76,71 @@ export function TasksPage() {
     return () => window.clearTimeout(id);
   }, [toast]);
 
-  const fetchTasks = useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
-    const [sortBy, sortOrder] = sortOption.split(":") as [
-      "createdAt" | "updatedAt",
-      "asc" | "desc",
-    ];
+  const fetchTasks = useCallback(
+    async (options?: { silent?: boolean }) => {
+      abortControllerRef.current?.abort();
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
+      const seq = ++requestSeqRef.current;
 
-    try {
-      const response = await taskApi.list({
-        page,
-        limit: 50,
-        status: statusFilter === "ALL" ? undefined : statusFilter,
-        search: debouncedSearch || undefined,
-        sortBy,
-        sortOrder,
-      });
-      setTasks(response.data);
-      setMeta(response.meta);
-    } catch (err) {
-      setError(
-        err instanceof ApiClientError
-          ? err.message
-          : "Failed to load tasks. Please try again."
-      );
-    } finally {
-      setIsLoading(false);
-    }
-  }, [page, statusFilter, sortOption, debouncedSearch]);
+      if (!options?.silent) {
+        setIsLoading(true);
+      }
+      setError(null);
+      const [sortBy, sortOrder] = sortOption.split(":") as [
+        "createdAt" | "updatedAt",
+        "asc" | "desc",
+      ];
+
+      try {
+        const response = await taskApi.list(
+          {
+            page,
+            limit: 50,
+            status: statusFilter === "ALL" ? undefined : statusFilter,
+            search: debouncedSearch || undefined,
+            sortBy,
+            sortOrder,
+          },
+          controller.signal
+        );
+        if (seq !== requestSeqRef.current) return;
+        hasLoadedOnceRef.current = true;
+        setTasks(response.data);
+        setMeta(response.meta);
+        setError(null);
+      } catch (err) {
+        if (err instanceof Error && err.name === "AbortError") {
+          return;
+        }
+        if (seq !== requestSeqRef.current) return;
+        setError(
+          err instanceof ApiClientError
+            ? err.message
+            : "Failed to load tasks. Please try again."
+        );
+      } finally {
+        if (seq === requestSeqRef.current) {
+          setIsLoading(false);
+        }
+      }
+    },
+    [page, statusFilter, sortOption, debouncedSearch]
+  );
 
   useEffect(() => {
     void fetchTasks();
-  }, [fetchTasks, timerRevision]);
+    return () => {
+      abortControllerRef.current?.abort();
+    };
+  }, [fetchTasks]);
+
+  useEffect(() => {
+    if (timerRevision === 0 || !hasLoadedOnceRef.current) {
+      return;
+    }
+    void fetchTasks({ silent: true });
+  }, [timerRevision, fetchTasks]);
 
   const groupedTasks = useMemo(() => {
     const groups: Record<TaskStatusType, TaskDto[]> = {
@@ -129,7 +163,7 @@ export function TasksPage() {
     try {
       await taskApi.update(taskId, { status: nextStatus });
       setToast("Task status updated.");
-      await fetchTasks();
+      await fetchTasks({ silent: true });
     } catch (err) {
       setError(
         err instanceof ApiClientError
@@ -141,12 +175,11 @@ export function TasksPage() {
     }
   };
 
-  const openCreateModal = (defaultStatus: TaskStatusType = "PENDING") => {
+  const openCreateModal = () => {
     setFormModalState({
       isOpen: true,
       mode: "create",
       task: null,
-      defaultStatus,
     });
   };
 
@@ -155,7 +188,6 @@ export function TasksPage() {
       isOpen: true,
       mode: "edit",
       task,
-      defaultStatus: task.status,
     });
   };
 
@@ -163,8 +195,6 @@ export function TasksPage() {
     statusFilter === "ALL"
       ? COLUMNS
       : COLUMNS.filter((col) => col.status === statusFilter);
-
-  const combinedError = error ?? timerError;
 
   return (
     <DashboardLayout showRightSidebar={false}>
@@ -216,7 +246,7 @@ export function TasksPage() {
 
           <button
             type="button"
-            onClick={() => openCreateModal("PENDING")}
+            onClick={() => openCreateModal()}
             className="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-sm rounded-full bg-light-primary text-light-on-primary font-label text-label-lg transition-colors duration-state-change hover:opacity-90"
           >
             <span className="material-symbols-outlined text-title-md" aria-hidden="true">
@@ -227,25 +257,31 @@ export function TasksPage() {
         </div>
       </section>
 
-      {combinedError ? (
+      {error ? (
         <div
           role="alert"
-          className="rounded-xl bg-status-pending-bg text-on-status-pending-bg px-gutter-lg py-gutter-md flex items-center justify-between gap-gutter-md"
+          className="rounded-xl bg-status-pending-bg text-on-status-pending-bg px-gutter-lg py-gutter-md flex flex-wrap items-center justify-between gap-gutter-md"
         >
           <div className="flex items-center gap-gutter-sm font-body text-body-md">
             <span className="material-symbols-outlined text-title-md">error</span>
-            <span>{combinedError}</span>
+            <span>{error}</span>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              setError(null);
-              clearError();
-            }}
-            className="font-label text-label-sm underline"
-          >
-            Dismiss
-          </button>
+          <div className="flex items-center gap-gutter-sm">
+            <button
+              type="button"
+              onClick={() => void fetchTasks()}
+              className="px-gutter-md py-1 rounded-full bg-light-surface text-light-on-surface font-label text-label-sm hover:opacity-90"
+            >
+              Retry
+            </button>
+            <button
+              type="button"
+              onClick={() => setError(null)}
+              className="font-label text-label-sm underline"
+            >
+              Dismiss
+            </button>
+          </div>
         </div>
       ) : null}
 
@@ -336,8 +372,8 @@ export function TasksPage() {
                   </div>
                   <button
                     type="button"
-                    aria-label={`Add ${col.label.toLowerCase()} task`}
-                    onClick={() => openCreateModal(col.status)}
+                    aria-label="Add task"
+                    onClick={() => openCreateModal()}
                     className="text-light-on-surface-muted hover:text-light-on-surface"
                   >
                     <span className="material-symbols-outlined text-title-md">
@@ -353,7 +389,7 @@ export function TasksPage() {
                     </p>
                     <button
                       type="button"
-                      onClick={() => openCreateModal(col.status)}
+                      onClick={() => openCreateModal()}
                       className="inline-flex items-center gap-1 px-gutter-md py-gutter-xs rounded-full bg-light-surface border border-light-outline font-label text-label-sm text-light-on-surface hover:bg-light-surface-muted"
                     >
                       <span className="material-symbols-outlined text-body-md">
@@ -413,7 +449,6 @@ export function TasksPage() {
         isOpen={formModalState.isOpen}
         mode={formModalState.mode}
         initialTask={formModalState.task}
-        defaultStatus={formModalState.defaultStatus}
         onClose={() =>
           setFormModalState((prev) => ({ ...prev, isOpen: false }))
         }
@@ -423,7 +458,7 @@ export function TasksPage() {
               ? "Task created."
               : "Task updated."
           );
-          void fetchTasks();
+          void fetchTasks({ silent: true });
         }}
       />
 
@@ -432,7 +467,7 @@ export function TasksPage() {
         onClose={() => setTaskToDelete(null)}
         onDeleted={() => {
           setToast("Task deleted.");
-          void fetchTasks();
+          void fetchTasks({ silent: true });
         }}
       />
 

@@ -1,10 +1,12 @@
 import { Link } from "react-router-dom";
 import type { DailySummaryDto } from "@taskflow/shared";
-import { useActiveTimer } from "../features/timer/ActiveTimerContext";
+import {
+  ActiveTimerElapsedText,
+  useActiveTimer,
+} from "../features/timer/ActiveTimerContext";
 import type { DaySessionSlice } from "../lib/calendarUtils";
 import {
   formatCompactDuration,
-  formatElapsedHHMMSS,
   formatShortDate,
 } from "../lib/formatDuration";
 
@@ -37,7 +39,7 @@ export function SelectedDayTimeline({
   summaryError,
   onRetrySummary,
 }: SelectedDayTimelineProps) {
-  const { activeTimer, elapsedSeconds } = useActiveTimer();
+  const { activeTimer } = useActiveTimer();
   const isTodaySelected = selectedDate === todayStr;
 
   return (
@@ -144,9 +146,11 @@ export function SelectedDayTimeline({
                           : "font-label text-light-on-surface"
                       }
                     >
-                      {isLive && activeTimer
-                        ? formatElapsedHHMMSS(elapsedSeconds)
-                        : formatCompactDuration(session.durationSeconds)}
+                      {isLive && activeTimer ? (
+                        <ActiveTimerElapsedText />
+                      ) : (
+                        formatCompactDuration(session.durationSeconds)
+                      )}
                     </span>
                   </div>
 

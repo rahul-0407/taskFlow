@@ -1,10 +1,20 @@
 import { Link } from "react-router-dom";
-import { useActiveTimer } from "../features/timer/ActiveTimerContext";
-import { formatElapsedHHMMSS } from "../lib/formatDuration";
+import {
+  ActiveTimerElapsedText,
+  useActiveTimer,
+} from "../features/timer/ActiveTimerContext";
 
 export function SidebarTimerWidget() {
-  const { activeTimer, elapsedSeconds, isLoading, isStopping, error, stopTimer } =
-    useActiveTimer();
+  const {
+    activeTimer,
+    isLoading,
+    isStarting,
+    isStopping,
+    error,
+    clearError,
+    refreshActiveTimer,
+    stopTimer,
+  } = useActiveTimer();
 
   if (isLoading && !activeTimer) {
     return (
@@ -17,21 +27,47 @@ export function SidebarTimerWidget() {
 
   if (!activeTimer) {
     return (
-      <div className="rounded-xl bg-charcoal-elevated/60 p-gutter-md flex items-center justify-between gap-gutter-sm border border-on-charcoal-sidebar/10">
-        <div className="flex items-center gap-gutter-sm min-w-0">
-          <span className="material-symbols-outlined text-title-md text-on-charcoal-sidebar/60">
-            timer
-          </span>
-          <span className="font-body text-body-sm text-on-charcoal-sidebar/70 truncate">
-            No active timer
-          </span>
+      <div className="rounded-xl bg-charcoal-elevated/60 p-gutter-md flex flex-col gap-gutter-sm border border-on-charcoal-sidebar/10">
+        <div className="flex items-center justify-between gap-gutter-sm">
+          <div className="flex items-center gap-gutter-sm min-w-0">
+            <span className="material-symbols-outlined text-title-md text-on-charcoal-sidebar/60">
+              timer
+            </span>
+            <span className="font-body text-body-sm text-on-charcoal-sidebar/70 truncate">
+              {isStarting ? "Starting timer..." : "No active timer"}
+            </span>
+          </div>
+          <Link
+            to="/tasks"
+            className="font-label text-label-sm text-lime-accent hover:underline shrink-0"
+          >
+            Tasks
+          </Link>
         </div>
-        <Link
-          to="/tasks"
-          className="font-label text-label-sm text-lime-accent hover:underline shrink-0"
-        >
-          Tasks
-        </Link>
+        {error ? (
+          <div
+            role="alert"
+            className="rounded-lg bg-status-pending-bg/15 border border-coral-accent/30 px-gutter-sm py-gutter-xs flex flex-col gap-1"
+          >
+            <p className="font-body text-body-sm text-coral-accent">{error}</p>
+            <div className="flex items-center gap-gutter-sm">
+              <button
+                type="button"
+                onClick={() => void refreshActiveTimer()}
+                className="font-label text-label-sm text-lime-accent hover:underline"
+              >
+                Retry
+              </button>
+              <button
+                type="button"
+                onClick={clearError}
+                className="font-label text-label-sm text-on-charcoal-sidebar/70 hover:underline"
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+        ) : null}
       </div>
     );
   }
@@ -44,7 +80,7 @@ export function SidebarTimerWidget() {
           <span>Running</span>
         </span>
         <span className="font-headline text-title-md text-on-charcoal-elevated tabular-nums">
-          {formatElapsedHHMMSS(elapsedSeconds)}
+          <ActiveTimerElapsedText />
         </span>
       </div>
 
@@ -57,7 +93,16 @@ export function SidebarTimerWidget() {
       </Link>
 
       {error ? (
-        <p className="font-body text-body-sm text-coral-accent">{error}</p>
+        <div role="alert" className="flex flex-col gap-1">
+          <p className="font-body text-body-sm text-coral-accent">{error}</p>
+          <button
+            type="button"
+            onClick={clearError}
+            className="self-start font-label text-label-sm text-on-charcoal-sidebar/70 hover:underline"
+          >
+            Dismiss
+          </button>
+        </div>
       ) : null}
 
       <button

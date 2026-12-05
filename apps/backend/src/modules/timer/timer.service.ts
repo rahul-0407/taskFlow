@@ -5,11 +5,35 @@ import { AppError } from "../../middleware/errorHandler";
 
 function isUniqueConstraintError(error: unknown): boolean {
   if (error instanceof Prisma.PrismaClientKnownRequestError) {
-    return error.code === "P2002";
+    if (error.code === "P2002") return true;
+    if (error.code === "P2010") {
+      const metaCode = (error.meta as { code?: unknown } | undefined)?.code;
+      if (metaCode === "23505") return true;
+    }
   }
   if (typeof error === "object" && error !== null && "code" in error) {
     const code = (error as { code?: unknown }).code;
-    return code === "P2002" || code === "23505";
+    if (code === "P2002" || code === "23505") return true;
+  }
+  if (
+    error instanceof Error &&
+    (error.message.includes("TimeLog_one_active_timer_per_user_idx") ||
+      error.message.includes("Code: `23505`"))
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function isTransactionStartError(error: unknown): boolean {
+  if (error instanceof Prisma.PrismaClientKnownRequestError) {
+    return error.code === "P2028";
+  }
+  if (typeof error === "object" && error !== null && "code" in error) {
+    return (error as { code?: unknown }).code === "P2028";
+  }
+  if (error instanceof Error) {
+    return error.message.includes("Unable to start a transaction in the given time");
   }
   return false;
 }
@@ -18,81 +42,101 @@ export async function startTaskTimer(
   userId: string,
   taskId: string
 ): Promise<ActiveTimerDto> {
+  // Perform read-only ownership, status, and pre-check outside the transaction
+  // to minimize transaction hold time against pooled Neon connections.
+  const task = await prisma.task.findFirst({
+    where: { id: taskId, userId },
+    select: { id: true, title: true, status: true },
+  });
+
+  if (!task) {
+    throw new AppError("Task not found", 404, "NOT_FOUND");
+  }
+
+  if (task.status === "COMPLETED") {
+    throw new AppError(
+      "Cannot start timer for a completed task",
+      400,
+      "TASK_COMPLETED"
+    );
+  }
+
+  const existingActive = await prisma.timeLog.findFirst({
+    where: { userId, endTime: null },
+    select: { id: true },
+  });
+
+  if (existingActive) {
+    throw new AppError(
+      "An active timer is already running",
+      409,
+      "ACTIVE_TIMER_EXISTS"
+    );
+  }
+
   try {
-    return await prisma.$transaction(async (tx) => {
-      const task = await tx.task.findFirst({
-        where: { id: taskId, userId },
-        select: { id: true, title: true, status: true },
-      });
+    return await prisma.$transaction(
+      async (tx) => {
+        const logId = randomUUID();
+        const inserted = await tx.$queryRaw<
+          Array<{ id: string; startTime: Date }>
+        >`
+          INSERT INTO "TimeLog" ("id", "userId", "taskId", "startTime", "endTime", "duration", "createdAt")
+          VALUES (${logId}::uuid, ${userId}::uuid, ${taskId}::uuid, NOW(), NULL, NULL, NOW())
+          RETURNING "id", "startTime"
+        `;
 
-      if (!task) {
-        throw new AppError("Task not found", 404, "NOT_FOUND");
+        const createdLog = inserted[0];
+        if (!createdLog) {
+          throw new AppError(
+            "Failed to start timer",
+            500,
+            "INTERNAL_SERVER_ERROR"
+          );
+        }
+
+        let nextStatus: TaskStatus = task.status;
+        if (task.status === "PENDING") {
+          const updatedTask = await tx.task.update({
+            where: { id: taskId },
+            data: { status: "IN_PROGRESS" },
+            select: { status: true },
+          });
+          nextStatus = updatedTask.status;
+        }
+
+        return {
+          id: createdLog.id,
+          taskId: task.id,
+          taskTitle: task.title,
+          taskStatus: nextStatus,
+          startTime: createdLog.startTime.toISOString(),
+          isActive: true,
+        };
+      },
+      {
+        maxWait: 5000,
+        timeout: 10000,
       }
-
-      if (task.status === "COMPLETED") {
-        throw new AppError(
-          "Cannot start timer for a completed task",
-          400,
-          "TASK_COMPLETED"
-        );
-      }
-
-      const existingActive = await tx.timeLog.findFirst({
-        where: { userId, endTime: null },
-        select: { id: true },
-      });
-
-      if (existingActive) {
-        throw new AppError(
-          "An active timer is already running",
-          409,
-          "ACTIVE_TIMER_EXISTS"
-        );
-      }
-
-      const logId = randomUUID();
-      const inserted = await tx.$queryRaw<
-        Array<{ id: string; startTime: Date }>
-      >`
-        INSERT INTO "TimeLog" ("id", "userId", "taskId", "startTime", "endTime", "duration", "createdAt")
-        VALUES (${logId}::uuid, ${userId}::uuid, ${taskId}::uuid, NOW(), NULL, NULL, NOW())
-        RETURNING "id", "startTime"
-      `;
-
-      const createdLog = inserted[0];
-      if (!createdLog) {
-        throw new AppError(
-          "Failed to start timer",
-          500,
-          "INTERNAL_SERVER_ERROR"
-        );
-      }
-
-      let nextStatus: TaskStatus = task.status;
-      if (task.status === "PENDING") {
-        const updatedTask = await tx.task.update({
-          where: { id: taskId },
-          data: { status: "IN_PROGRESS" },
-          select: { status: true },
-        });
-        nextStatus = updatedTask.status;
-      }
-
-      return {
-        id: createdLog.id,
-        taskId: task.id,
-        taskTitle: task.title,
-        taskStatus: nextStatus,
-        startTime: createdLog.startTime.toISOString(),
-        isActive: true,
-      };
-    });
+    );
   } catch (error) {
     if (isUniqueConstraintError(error)) {
       throw new AppError(
         "An active timer is already running",
         409,
         "ACTIVE_TIMER_EXISTS"
+      );
+    }
+    if (isTransactionStartError(error)) {
+      console.error("Timer start transaction acquisition failed:", {
+        userId,
+        taskId,
+        message: error instanceof Error ? error.message : String(error),
+      });
+      throw new AppError(
+        "Unable to start timer right now. Please try again.",
+        503,
+        "TIMER_TRANSACTION_TIMEOUT"
       );
     }
     throw error;

@@ -87,6 +87,8 @@ export type {
   HealthResponse,
   LoginInput,
   SignupInput,
+  SuggestTaskInput,
+  SuggestTaskSuggestion,
   TaskQueryInput,
   TaskStatusType,
   TimeLogQueryInput,

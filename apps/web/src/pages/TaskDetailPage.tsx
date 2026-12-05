@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import type {
   PaginationMeta,
@@ -8,14 +8,17 @@ import type {
 } from "@taskflow/shared";
 import { DeleteTaskDialog } from "../components/DeleteTaskDialog";
 import { StatusBadge } from "../components/StatusBadge";
+import { StatusSelect } from "../components/StatusSelect";
 import { TaskFormModal } from "../components/TaskFormModal";
 import { TimeLogTable } from "../components/TimeLogTable";
-import { useActiveTimer } from "../features/timer/ActiveTimerContext";
+import {
+  ActiveTimerElapsedText,
+  useActiveTimer,
+} from "../features/timer/ActiveTimerContext";
 import { DashboardLayout } from "../layouts/DashboardLayout";
 import { ApiClientError, taskApi } from "../lib/api";
 import {
   formatCompactDuration,
-  formatElapsedHHMMSS,
   formatShortDate,
 } from "../lib/formatDuration";
 
@@ -24,7 +27,6 @@ export function TaskDetailPage() {
   const navigate = useNavigate();
   const {
     activeTimer,
-    elapsedSeconds,
     isStarting,
     isStopping,
     error: timerError,
@@ -48,51 +50,70 @@ export function TaskDetailPage() {
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
 
-  const loadTask = useCallback(async () => {
-    if (!id) return;
-    setIsLoadingTask(true);
-    setError(null);
-    try {
-      const res = await taskApi.getById(id);
-      setTask(res.data);
-      setIsNotFound(false);
-    } catch (err) {
-      if (err instanceof ApiClientError && (err.status === 404 || err.status === 400)) {
-        setIsNotFound(true);
-        setTask(null);
-      } else {
-        setError(
-          err instanceof ApiClientError
-            ? err.message
-            : "Failed to load task details."
-        );
-      }
-    } finally {
-      setIsLoadingTask(false);
-    }
-  }, [id]);
+  const hasLoadedRef = useRef(false);
 
-  const loadLogs = useCallback(async () => {
-    if (!id) return;
-    setIsLoadingLogs(true);
-    try {
-      const res = await taskApi.getTimeLogs(id, { page: logsPage, limit: 10 });
-      setLogs(res.data);
-      setLogsMeta(res.meta);
-    } catch {
-      // Task 404 / error already handled by loadTask
-    } finally {
-      setIsLoadingLogs(false);
-    }
-  }, [id, logsPage]);
+  const loadTask = useCallback(
+    async (options?: { silent?: boolean }) => {
+      if (!id) return;
+      if (!options?.silent) {
+        setIsLoadingTask(true);
+      }
+      setError(null);
+      try {
+        const res = await taskApi.getById(id);
+        hasLoadedRef.current = true;
+        setTask(res.data);
+        setIsNotFound(false);
+      } catch (err) {
+        if (err instanceof ApiClientError && (err.status === 404 || err.status === 400)) {
+          setIsNotFound(true);
+          setTask(null);
+        } else {
+          setError(
+            err instanceof ApiClientError
+              ? err.message
+              : "Failed to load task details."
+          );
+        }
+      } finally {
+        setIsLoadingTask(false);
+      }
+    },
+    [id]
+  );
+
+  const loadLogs = useCallback(
+    async (options?: { silent?: boolean }) => {
+      if (!id) return;
+      if (!options?.silent) {
+        setIsLoadingLogs(true);
+      }
+      try {
+        const res = await taskApi.getTimeLogs(id, { page: logsPage, limit: 10 });
+        setLogs(res.data);
+        setLogsMeta(res.meta);
+      } catch {
+        // Task 404 / error already handled by loadTask
+      } finally {
+        setIsLoadingLogs(false);
+      }
+    },
+    [id, logsPage]
+  );
 
   useEffect(() => {
     void loadTask();
-  }, [loadTask, timerRevision]);
+  }, [loadTask]);
 
   useEffect(() => {
     void loadLogs();
-  }, [loadLogs, timerRevision]);
+  }, [loadLogs]);
+
+  useEffect(() => {
+    if (timerRevision === 0 || !hasLoadedRef.current) return;
+    void loadTask({ silent: true });
+    void loadLogs({ silent: true });
+  }, [timerRevision, loadTask, loadLogs]);
 
   useEffect(() => {
     if (task) {
@@ -237,19 +258,13 @@ export function TaskDetailPage() {
           <div className="flex flex-col gap-gutter-md">
             <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
               <StatusBadge status={task.status} />
-              <select
-                aria-label="Task status"
+              <StatusSelect
+                ariaLabel="Task status"
                 value={task.status}
                 disabled={isUpdatingStatus}
-                onChange={(e) =>
-                  void handleStatusChange(e.target.value as TaskStatusType)
-                }
-                className="rounded-full border border-light-outline bg-light-surface-muted px-gutter-md py-gutter-xs font-label text-label-sm text-light-on-surface focus:border-charcoal-sidebar focus:ring-charcoal-sidebar"
-              >
-                <option value="PENDING">Pending</option>
-                <option value="IN_PROGRESS">In Progress</option>
-                <option value="COMPLETED">Completed</option>
-              </select>
+                variant="pill"
+                onChange={(nextStatus) => void handleStatusChange(nextStatus)}
+              />
             </div>
 
             <h1 className="font-headline text-headline-lg text-light-on-surface">
@@ -310,9 +325,11 @@ export function TaskDetailPage() {
               {isThisTaskActive ? "Current Session" : "Total Tracked Time"}
             </span>
             <p className="font-display text-display-lg tabular-nums">
-              {isThisTaskActive
-                ? formatElapsedHHMMSS(elapsedSeconds)
-                : formatCompactDuration(task.totalSeconds)}
+              {isThisTaskActive ? (
+                <ActiveTimerElapsedText />
+              ) : (
+                formatCompactDuration(task.totalSeconds)
+              )}
             </p>
             {isThisTaskActive ? (
               <p className="font-body text-body-sm text-on-charcoal-sidebar/70 tabular-nums">

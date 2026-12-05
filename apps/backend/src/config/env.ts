@@ -42,6 +42,14 @@ const envSchema = z.object({
     .int()
     .positive()
     .default(7 * 24 * 60 * 60 * 1000),
+  GEMINI_API_KEY: z.string().trim().optional().default(""),
+  GEMINI_MODEL: z.string().trim().min(1).default("gemini-2.5-flash"),
+  GEMINI_TIMEOUT_MS: z.coerce
+    .number()
+    .int()
+    .min(1000)
+    .max(60000)
+    .default(10000),
 });
 
 const parsed = envSchema.safeParse({
@@ -52,6 +60,9 @@ const parsed = envSchema.safeParse({
   JWT_EXPIRES_IN: process.env.JWT_EXPIRES_IN,
   COOKIE_NAME: process.env.COOKIE_NAME,
   COOKIE_MAX_AGE_MS: process.env.COOKIE_MAX_AGE_MS,
+  GEMINI_API_KEY: process.env.GEMINI_API_KEY,
+  GEMINI_MODEL: process.env.GEMINI_MODEL,
+  GEMINI_TIMEOUT_MS: process.env.GEMINI_TIMEOUT_MS,
 });
 
 if (!parsed.success) {

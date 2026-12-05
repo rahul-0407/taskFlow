@@ -9,6 +9,7 @@ import { errorHandler } from "./middleware/errorHandler";
 import { notFoundHandler } from "./middleware/notFound";
 import { originCheck } from "./middleware/originCheck";
 import { authRouter } from "./modules/auth/auth.routes";
+import { aiRouter } from "./modules/ai/ai.routes";
 import { summaryRouter } from "./modules/summary/summary.routes";
 import { tasksRouter } from "./modules/tasks/tasks.routes";
 import { timeLogsRouter } from "./modules/time-logs/time-logs.routes";
@@ -53,6 +54,7 @@ app.get(
 );
 
 app.use("/api/auth", authRouter);
+app.use("/api/ai", aiRouter);
 app.use("/api/tasks", tasksRouter);
 app.use("/api", timerRouter);
 app.use("/api", timeLogsRouter);
